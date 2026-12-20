@@ -192,6 +192,7 @@ CREATE TABLE signup_requests (
     password_hash      text NOT NULL,
     language           text NOT NULL DEFAULT 'bn',
     business_profile   jsonb NOT NULL DEFAULT '{}',
+    access_token_hash  text NOT NULL,                 -- bearer for the signup wizard (X-Signup-Token)
     otp_hash           text,
     otp_expires_at     timestamptz,
     otp_attempts       int NOT NULL DEFAULT 0,

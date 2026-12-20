@@ -265,9 +265,10 @@ CREATE TABLE ps_aors (
 );
 CREATE TABLE ps_auths (
     id        varchar(255) PRIMARY KEY,
-    auth_type varchar(40) DEFAULT 'userpass',
+    auth_type varchar(40) DEFAULT 'md5',
     username  varchar(255),
     password  varchar(255),
+    md5_cred  varchar(255),
     realm     varchar(255)
 );
 CREATE TABLE ps_endpoints (
