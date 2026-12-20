@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify email · raceTalk</title><meta name="robots" content="noindex">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="/">race<b>Talk</b></a></div></header>
+<main class="wrap wizard">
+  <div class="panel">
+    <h2 id="h">Checking your link…</h2>
+    <p class="muted" id="m"></p>
+    <a class="btn btn-primary hidden" id="go" href="/signup/">Continue sign-up</a>
+  </div>
+</main>
+<script>
+(async function () {
+  const token = new URLSearchParams(location.search).get("token") || "";
+  const h = document.getElementById("h"), m = document.getElementById("m"), go = document.getElementById("go");
+  history.replaceState(null, "", location.pathname); // keep the token out of history and referrers
+  try {
+    const r = await fetch((window.RT_API_BASE || "") + "/public/v1/signup/email/verify", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || "This link is not valid any more.");
+    h.textContent = "Email verified ✓";
+    m.textContent = "Go back to the sign-up tab, or continue here.";
+    go.href = "/signup/?id=" + encodeURIComponent(j.signup_id);
+    go.classList.remove("hidden");
+  } catch (e) {
+    h.textContent = "Link not valid";
+    m.textContent = e.message + " Open the sign-up page to send a new email.";
+    go.classList.remove("hidden");
+  }
+})();
+</script>
+</body>
+</html>

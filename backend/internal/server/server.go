@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"github.com/apubd24/racetalk/backend/internal/notify"
 	"log/slog"
 	"net/http"
 	"os"
@@ -42,7 +43,9 @@ func New(d *app.Deps) *Server {
 	mux := http.NewServeMux()
 	authSvc := &auth.Service{D: d}
 	wrap := func(h http.HandlerFunc) http.Handler { return httpx.Auth(authSvc)(h) }
-	admin := func(h http.HandlerFunc) http.Handler { return httpx.Auth(authSvc, "super_admin", "platform_support")(h) }
+	admin := func(h http.HandlerFunc) http.Handler {
+		return httpx.Auth(authSvc, "super_admin", "platform_support")(h)
+	}
 
 	// media-layer drivers: ARI when configured, log drivers otherwise (no real calls)
 	var orig voiceblast.Originator = voiceblast.LogOriginator{}
@@ -89,6 +92,18 @@ func New(d *app.Deps) *Server {
 
 	// Local/single-node convenience: serve the static website at / and the portal at /portal/.
 	// In production nginx serves these from the www/app hosts.
+	// Local-only dev inbox: shows OTPs and email links the log driver captured, so the
+	// signup can be tried without an SMS gateway. Never registered outside RT_ENV=local.
+	if d.Cfg.Env == "local" {
+		if c, ok := d.Notify.(notify.Composite); ok {
+			if mem, ok := c.SMSDriver.(*notify.Memory); ok {
+				mux.HandleFunc("GET /dev/v1/inbox", func(w http.ResponseWriter, r *http.Request) {
+					httpx.JSON(w, 200, map[string]any{"messages": mem.Recent(20)})
+				})
+			}
+		}
+	}
+
 	if d.Cfg.Env != "production" {
 		if st, err := os.Stat(d.Cfg.PortalDir); err == nil && st.IsDir() {
 			mux.Handle("GET /portal/", spa("/portal/", d.Cfg.PortalDir))

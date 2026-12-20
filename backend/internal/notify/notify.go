@@ -15,11 +15,11 @@ import (
 )
 
 type Message struct {
-	Channel string
-	To      string
-	Subject string
-	Body    string
-	At      time.Time
+	Channel string    `json:"channel"`
+	To      string    `json:"to"`
+	Subject string    `json:"subject,omitempty"`
+	Body    string    `json:"body"`
+	At      time.Time `json:"at"`
 }
 
 type Notifier interface {
@@ -47,6 +47,17 @@ func (m *Memory) Email(_ context.Context, to, subject, body string) error {
 	m.Sent = append(m.Sent, Message{Channel: "email", To: to, Subject: subject, Body: body, At: time.Now()})
 	slog.Info("email (log driver)", "to", mask(to), "subject", subject)
 	return nil
+}
+
+// Recent returns up to n newest messages (newest first). Used only by the local dev inbox.
+func (m *Memory) Recent(n int) []Message {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Message{}
+	for i := len(m.Sent) - 1; i >= 0 && len(out) < n; i-- {
+		out = append(out, m.Sent[i])
+	}
+	return out
 }
 
 // Last returns the latest message on channel to recipient.

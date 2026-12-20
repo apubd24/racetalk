@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign up · raceTalk</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/">race<b>Talk</b></a>
+    <div class="nav"></div>
+    <div class="actions">
+      <button class="lang" id="lang" type="button">বাংলা</button>
+      <a class="btn btn-ghost" href="/portal/" data-i18n="nav.login">Sign in</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap wizard">
+  <div class="progress" id="bar"></div>
+
+  <!-- 1. package -->
+  <div class="panel" data-step="package">
+    <h2 data-i18n="s.step1">Choose a package</h2>
+    <div class="choice" id="pkgs"></div>
+    <div class="two">
+      <div><label for="cycle" data-i18n="s.cycle">Billing cycle</label>
+        <select id="cycle"><option value="monthly" data-i18n="p.monthly">Monthly</option><option value="yearly" data-i18n="p.yearly">Yearly</option></select></div>
+      <div id="seats-wrap"><label for="seats" data-i18n="s.seats">Seats</label><input id="seats" type="number" min="1" max="500" value="1"></div>
+    </div>
+    <div class="err" id="err-package"></div>
+    <div style="margin-top:20px"><button class="btn btn-primary" id="go-account" data-i18n="s.next">Next</button></div>
+  </div>
+
+  <!-- 2. account -->
+  <form class="panel hidden" data-step="account" id="f-account" novalidate>
+    <h2 data-i18n="s.step2">Your company</h2>
+    <div class="two">
+      <div><label for="company" data-i18n="s.company">Company name</label><input id="company" required maxlength="100" autocomplete="organization"></div>
+      <div><label for="slug" data-i18n="s.slug">Account name (URL)</label><input id="slug" maxlength="40" pattern="[a-z0-9-]+" autocapitalize="off">
+        <div class="hint" id="slug-hint"></div></div>
+      <div><label for="contact" data-i18n="s.contact">Your name</label><input id="contact" required autocomplete="name"></div>
+      <div><label for="mobile" data-i18n="s.mobile">Mobile number</label><input id="mobile" required inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="tel"></div>
+      <div><label for="email" data-i18n="s.email">Email</label><input id="email" type="email" required autocomplete="email"></div>
+      <div><label for="password" data-i18n="s.password">Password (at least 10 characters)</label><input id="password" type="password" required minlength="10" autocomplete="new-password"></div>
+      <div><label for="language" data-i18n="s.lang">Language</label><select id="language"><option value="bn">বাংলা</option><option value="en">English</option></select></div>
+      <div><label for="industry">Industry</label><select id="industry"><option>Retail / e-commerce</option><option>Finance / insurance</option><option>Healthcare</option><option>Education</option><option>Travel</option><option>Logistics</option><option>Real estate</option><option>Software / IT</option><option>Government / NGO</option><option>Other</option></select></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="terms"> <span data-i18n="s.terms">I accept the Terms and Privacy Policy</span></label>
+    <div class="err" id="err-account"></div>
+    <div style="margin-top:20px;display:flex;gap:10px">
+      <button type="button" class="btn btn-ghost" data-back="package" data-i18n="s.back">Back</button>
+      <button class="btn btn-primary" type="submit" data-i18n="s.create">Create account</button>
+    </div>
+  </form>
+
+  <!-- 3. otp -->
+  <form class="panel hidden" data-step="otp" id="f-otp">
+    <h2 data-i18n="s.step3">Verify your mobile</h2>
+    <p class="muted"><span data-i18n="s.otp">Enter the 6-digit code we sent to your mobile</span> <b id="masked"></b></p>
+    <input id="otp" class="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+    <div class="err" id="err-otp"></div>
+    <div style="margin-top:20px;display:flex;gap:10px">
+      <button class="btn btn-primary" type="submit" data-i18n="s.verify">Verify</button>
+      <button class="btn btn-ghost" type="button" id="resend-otp" data-i18n="s.resend">Send a new code</button>
+    </div>
+  </form>
+
+  <!-- 4. email -->
+  <div class="panel hidden" data-step="email">
+    <h2 data-i18n="s.step4">Verify your email</h2>
+    <p class="notice" data-i18n="s.emailsent">We sent a link to your email. Click it and this page moves on by itself.</p>
+    <div class="err" id="err-email"></div>
+    <button class="btn btn-ghost" type="button" id="resend-email" data-i18n="s.emailresend">Send the email again</button>
+  </div>
+
+  <!-- 5. number -->
+  <div class="panel hidden" data-step="number">
+    <h2 data-i18n="s.step5">Choose your phone number</h2>
+    <div style="display:flex;gap:10px"><input id="pattern" placeholder="777"><button class="btn btn-ghost" id="search" type="button">Search</button></div>
+    <div class="choice" id="numbers" style="margin-top:16px"></div>
+    <div class="err" id="err-number"></div>
+    <div style="margin-top:20px"><button class="btn btn-primary" id="hold" type="button" data-i18n="s.hold">Take this number</button></div>
+  </div>
+
+  <!-- 6. checkout -->
+  <div class="panel hidden" data-step="checkout">
+    <h2 data-i18n="s.step6">Payment</h2>
+    <div id="quote"></div>
+    <div id="methods-wrap"><label data-i18n="s.method">Payment method</label><div class="choice" id="methods"></div></div>
+    <div class="err" id="err-checkout"></div>
+    <div style="margin-top:20px"><button class="btn btn-primary" id="pay" type="button" data-i18n="s.pay">Pay now</button></div>
+    <p class="muted small" style="margin-top:12px">Payments are processed by SSLCommerz or bKash. raceTalk never sees or stores your card details.</p>
+  </div>
+
+  <!-- 7. status -->
+  <div class="panel hidden" data-step="status">
+    <h2 id="status-title" data-i18n="s.step7">Setting up your account</h2>
+    <p class="muted" id="status-msg"></p>
+    <ul class="status-list" id="steps"></ul>
+    <div id="done" class="hidden">
+      <p class="notice"><span data-i18n="s.user">Username</span>: <b id="username"></b> · <span id="number-out"></span></p>
+      <a class="btn btn-primary" id="login" href="/portal/" data-i18n="s.signin">Sign in to your portal</a>
+    </div>
+  </div>
+
+  <div class="devbox hidden" id="devbox"><b>Local test inbox</b> (only on a local server, never in production): <div id="devmsgs"></div></div>
+</main>
+<script src="/assets/i18n.js"></script>
+<script src="/signup/signup.js"></script>
+</body>
+</html>

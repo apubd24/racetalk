@@ -149,8 +149,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Unprocessable("email", "a valid email is required")
 	case mobile == "":
 		return httpx.Unprocessable("mobile", "a valid Bangladesh mobile number is required (01XXXXXXXXX)")
-	case len(in.Password) < 8:
-		return httpx.Unprocessable("password", "password must be at least 8 characters")
+	case len(in.Password) < 10:
+		return httpx.Unprocessable("password", "password must be at least 10 characters")
 	}
 	if in.BillingCycle == "" {
 		in.BillingCycle = "monthly"
