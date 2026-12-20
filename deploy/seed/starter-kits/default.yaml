@@ -1,0 +1,55 @@
+# Starter kit created by the provisioning saga right after a verified payment or an approved trial.
+# Every item is real, belongs to the tenant, counts against package limits, and is editable.
+# Nothing here dials out or sends anything on its own.
+# {company} is replaced with the tenant's company name.
+version: 1
+extensions:
+  - {number: "101", name: "Agent 1"}
+  - {number: "102", name: "Agent 2"}
+agents:
+  - {name: "Agent 1", extension: "101"}
+  - {name: "Agent 2", extension: "102"}
+queues:
+  - {name: "Sales", members: ["Agent 1", "Agent 2"], strategy: round_robin}
+time_rule:
+  name: "Office hours"
+  days: [sun, mon, tue, wed, thu]
+  open: "09:00"
+  close: "18:00"
+  holidays: bd
+ivr:
+  name: "Welcome"
+  greeting:
+    bn: "{company}-এ আপনাকে স্বাগতম। বিক্রয়ের জন্য ১ চাপুন, আমাদের এআই সহকারীর জন্য ২ চাপুন, অপারেটরের জন্য ০ চাপুন।"
+    en: "Welcome to {company}. For sales press 1, for our AI assistant press 2, for the operator press 0."
+  options:
+    "1": "queue:Sales"
+    "2": "ai:Receptionist"
+    "0": "extension:101"
+  no_input: "voicemail:101"
+  after_hours: "voicemail:101"
+campaign:
+  name: "Demo campaign"
+  type: broadcast
+  message:
+    bn: "{company} থেকে বলছি। raceTalk-এ আপনার ভয়েস ব্লাস্ট সফলভাবে কাজ করছে।"
+    en: "This is {company}. Your raceTalk voice blast is working."
+  max_retries: 1
+  cps: 1
+ai_agent:
+  name: "Receptionist"
+  template: receptionist
+  languages: [bn, en]
+  tools: [transfer_to_queue, take_message, business_hours, faq_lookup]
+  handoff_queue: "Sales"
+  greeting:
+    bn: "আসসালামু আলাইকুম, {company}-এ কল করার জন্য ধন্যবাদ। আমি কীভাবে সাহায্য করতে পারি?"
+    en: "Hello, thank you for calling {company}. How can I help you?"
+onboarding:
+  - {code: download_app, title: "Download the raceTalk app"}
+  - {code: test_call, title: "Make a test call from 101 to 102"}
+  - {code: record_greeting, title: "Record your own IVR greeting"}
+  - {code: invite_agents, title: "Invite your two agents"}
+  - {code: try_ai, title: "Talk to your AI receptionist"}
+  - {code: send_demo_campaign, title: "Send the demo campaign to your phone"}
+  - {code: top_up, title: "Top up your wallet"}

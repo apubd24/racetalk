@@ -91,6 +91,8 @@ CREATE TABLE package_versions (
     rate_plan_code      text NOT NULL DEFAULT 'standard',
     is_current          boolean NOT NULL DEFAULT true,
     frozen              boolean NOT NULL DEFAULT false,
+    credit_limit_minor  bigint NOT NULL DEFAULT 0,        -- postpaid default credit limit
+    fingerprint         text NOT NULL DEFAULT '',
     created_at          timestamptz NOT NULL DEFAULT now(),
     UNIQUE (package_id, version)
 );

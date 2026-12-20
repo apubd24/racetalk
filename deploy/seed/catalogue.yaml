@@ -1,0 +1,223 @@
+# raceTalk commerce catalogue seed.
+# Prices are ILLUSTRATIVE (BDT, from the 2026-12-17 proposal) until the owner sets real ones
+# in Super Admin -> Packages. Seeding a changed price creates a new package version; tenants
+# keep the version they bought.
+# Money is in taka here; the seeder converts to poisha (x100).
+
+currency: BDT
+vat_percent: 15
+
+packages:
+  - code: trial
+    name: Free Trial
+    tagline: Try every module for 14 days
+    audience: Everyone
+    category: trial
+    is_trial: true
+    sort: 10
+    billing_mode: prepaid
+    price_monthly: 0
+    trial_days: 14
+    trial_credit: 100
+    included_voice_minutes: 0
+    included_ai_minutes: 30
+    limits: {extensions: 2, agents: 2, dids: 1, ivrs: 1, queues: 1, campaigns: 1, ai_agents: 1, concurrent_calls: 2, campaign_contacts: 100}
+    entitlements: {pbx: true, callcenter: true, voiceblast: true, ai: true, crm: false, api: false, dialer: false, recording_days: 7, verified_contacts_only: true, bd_calls_only: true}
+    features:
+      - 2 extensions + 2 agents ready on signup
+      - Welcome IVR on your own number
+      - Demo VoiceBlast campaign (verified numbers)
+      - AI receptionist with 30 free AI minutes
+      - ৳100 call credit
+
+  - code: pbx_starter
+    name: PBX Starter
+    tagline: Cloud phone system for small offices
+    audience: Small office
+    category: pbx
+    sort: 20
+    billing_mode: prepaid
+    price_monthly: 1500
+    price_yearly: 15000
+    included_voice_minutes: 300
+    limits: {extensions: 5, agents: 2, dids: 1, ivrs: 2, queues: 1, campaigns: 0, ai_agents: 0, concurrent_calls: 4}
+    entitlements: {pbx: true, callcenter: false, voiceblast: false, ai: false, crm: false, api: false, recording_days: 0, mobile_app: true}
+    features:
+      - 5 extensions (desk phone, browser, mobile app)
+      - 1 phone number
+      - IVR, ring groups, voicemail-to-email
+      - 300 BD minutes included every month
+
+  - code: pbx_business
+    name: PBX Business
+    tagline: Everything a growing office needs
+    audience: Growing office
+    category: pbx
+    popular: true
+    sort: 30
+    billing_mode: prepaid
+    price_monthly: 5000
+    price_yearly: 50000
+    included_voice_minutes: 1500
+    limits: {extensions: 25, agents: 5, dids: 3, ivrs: 10, queues: 5, campaigns: 2, ai_agents: 0, concurrent_calls: 15}
+    entitlements: {pbx: true, callcenter: true, voiceblast: false, ai: false, crm: true, api: true, recording_days: 30, mobile_app: true}
+    features:
+      - 25 extensions, 3 numbers
+      - Time rules and BD holiday calendar
+      - Call recording kept 30 days
+      - CRM click-to-call, 1,500 minutes included
+
+  - code: pbx_unlimited
+    name: PBX Unlimited
+    tagline: Flat monthly fee, unlimited local calling
+    audience: High-volume offices
+    category: pbx
+    sort: 35
+    billing_mode: unlimited
+    price_monthly: 9000
+    price_yearly: 90000
+    fair_use_minutes: 20000
+    limits: {extensions: 30, agents: 10, dids: 3, ivrs: 10, queues: 5, campaigns: 0, ai_agents: 0, concurrent_calls: 20}
+    entitlements: {pbx: true, callcenter: true, voiceblast: false, ai: false, crm: true, api: true, recording_days: 30, mobile_app: true, unlimited_scope: bd_all}
+    features:
+      - Unlimited calls to any BD number (fair use 20,000 min)
+      - 30 extensions, 3 numbers
+      - No per-minute surprises
+      - International calls billed from wallet
+
+  - code: callcenter_pro
+    name: Call Center Pro
+    tagline: Queues, dialers and supervision per agent seat
+    audience: Contact centers
+    category: callcenter
+    popular: true
+    sort: 40
+    billing_mode: postpaid
+    per_seat: true
+    price_monthly: 2500
+    price_yearly: 25000
+    included_voice_minutes: 1000
+    credit_limit: 20000
+    limits: {extensions: 50, agents: 50, dids: 5, ivrs: 20, queues: 20, campaigns: 20, ai_agents: 0, concurrent_calls: 60}
+    entitlements: {pbx: true, callcenter: true, voiceblast: true, ai: false, crm: true, api: true, dialer: true, recording_days: 90, qa: true, mobile_app: true}
+    features:
+      - Inbound queues + predictive/progressive dialer
+      - Supervisor live wall, listen / whisper / barge
+      - QA scorecards, 90-day recordings
+      - Postpaid monthly invoice, 1,000 min per seat
+
+  - code: voiceblast_payg
+    name: VoiceBlast
+    tagline: Bulk voice campaigns, pay as you go
+    audience: Campaign senders
+    category: voiceblast
+    sort: 50
+    billing_mode: prepaid
+    price_monthly: 0
+    limits: {extensions: 2, agents: 2, dids: 1, ivrs: 5, queues: 1, campaigns: 50, ai_agents: 0, concurrent_calls: 30, campaign_contacts: 500000}
+    entitlements: {pbx: false, callcenter: false, voiceblast: true, ai: false, crm: true, api: true, otp_api: true, recording_days: 7}
+    features:
+      - Broadcast, IVR survey, press-1, reminders
+      - Voice OTP API
+      - Scheduling, retries, budget cap
+      - Pay only for answered calls
+
+  - code: ai_agents
+    name: AI Agents
+    tagline: Bangla + English voice bots that answer and call
+    audience: Any team
+    category: ai
+    sort: 60
+    billing_mode: prepaid
+    price_monthly: 6000
+    price_yearly: 60000
+    included_ai_minutes: 500
+    limits: {extensions: 5, agents: 2, dids: 1, ivrs: 5, queues: 2, campaigns: 5, ai_agents: 1, concurrent_calls: 10}
+    entitlements: {pbx: true, callcenter: false, voiceblast: true, ai: true, crm: true, api: true, recording_days: 30}
+    features:
+      - 1 AI agent, 500 AI minutes
+      - Knowledge base from your PDFs and FAQ
+      - Hand-off to a human with summary
+      - Outbound AI campaigns
+
+  - code: unified_suite
+    name: Unified Suite
+    tagline: PBX, Call Center, VoiceBlast and AI in one plan
+    audience: All in one
+    category: suite
+    popular: true
+    sort: 70
+    billing_mode: prepaid
+    price_monthly: 25000
+    price_yearly: 250000
+    included_voice_minutes: 5000
+    included_ai_minutes: 1000
+    limits: {extensions: 25, agents: 10, dids: 5, ivrs: 100, queues: 20, campaigns: 100, ai_agents: 2, concurrent_calls: 40}
+    entitlements: {pbx: true, callcenter: true, voiceblast: true, ai: true, crm: true, api: true, dialer: true, qa: true, sso: true, recording_days: 90, mobile_app: true}
+    features:
+      - 25 extensions, 10 agent seats
+      - 2 AI agents with 1,000 AI minutes
+      - Unlimited IVRs, campaigns, CRM hub, SSO
+      - 5,000 voice minutes included
+
+  - code: enterprise
+    name: Enterprise
+    tagline: Custom limits, dedicated lane and SLA
+    audience: Banks, telcos, government
+    category: enterprise
+    contact_sales: true
+    sort: 80
+    billing_mode: postpaid
+    price_monthly: 0
+    credit_limit: 500000
+    limits: {extensions: 10000, agents: 2000, dids: 500, ivrs: 1000, queues: 500, campaigns: 10000, ai_agents: 50, concurrent_calls: 2000}
+    entitlements: {pbx: true, callcenter: true, voiceblast: true, ai: true, crm: true, api: true, dialer: true, qa: true, sso: true, recording_days: 365, dedicated_lane: true}
+    features:
+      - Dedicated capacity lane and SLA
+      - Postpaid invoicing with credit limit
+      - On-prem or private cloud option
+      - Named account manager
+
+addons:
+  - {code: extra_extension, name: Extra extension, unit: extension, price: 150}
+  - {code: extra_agent_seat, name: Extra agent seat, unit: agent_seat, price: 2000}
+  - {code: extra_did, name: Extra phone number, unit: did, price: 300}
+  - {code: premium_did, name: Premium (vanity) number, unit: did, price: 1500}
+  - {code: recording_50gb, name: Recording storage 50 GB, unit: storage_gb, quantity: 50, price: 1000}
+  - {code: extra_ai_agent, name: Extra AI agent, unit: ai_agent, price: 3000}
+
+# Voice and AI minute packages (bought from the wallet or by payment; valid validity_days)
+minute_bundles:
+  - {code: voice_500, name: 500 BD minutes, kind: voice, minutes: 500, scope: bd_all, validity_days: 30, price: 225}
+  - {code: voice_1000, name: 1,000 BD minutes, kind: voice, minutes: 1000, scope: bd_all, validity_days: 30, price: 420}
+  - {code: voice_5000, name: 5,000 BD minutes, kind: voice, minutes: 5000, scope: bd_all, validity_days: 30, price: 1900}
+  - {code: voice_20000, name: 20,000 BD minutes, kind: voice, minutes: 20000, scope: bd_all, validity_days: 60, price: 7000}
+  - {code: ai_100, name: 100 AI minutes, kind: ai, minutes: 100, validity_days: 30, price: 1500}
+  - {code: ai_500, name: 500 AI minutes, kind: ai, minutes: 500, validity_days: 30, price: 6500}
+  - {code: ai_2000, name: 2,000 AI minutes, kind: ai, minutes: 2000, validity_days: 60, price: 24000}
+
+rate_plans:
+  - code: standard
+    name: Standard BD
+    rates:   # taka per minute; increment in seconds
+      - {prefix: "880",   description: BD other,        scope: bd_all,    rate: 0.45, increment: 60}
+      - {prefix: "8801",  description: BD mobile,       scope: bd_mobile, rate: 0.45, increment: 60}
+      - {prefix: "88096", description: BD IPTSP,        scope: bd_all,    rate: 0.35, increment: 60}
+      - {prefix: "8802",  description: BD Dhaka PSTN,   scope: bd_all,    rate: 0.40, increment: 60}
+      - {prefix: "1",     description: USA/Canada,      scope: intl,      rate: 3.00, increment: 60}
+      - {prefix: "44",    description: United Kingdom,  scope: intl,      rate: 4.00, increment: 60}
+      - {prefix: "971",   description: UAE,             scope: intl,      rate: 12.00, increment: 60}
+      - {prefix: "966",   description: Saudi Arabia,    scope: intl,      rate: 10.00, increment: 60}
+  - code: callcenter
+    name: Call center (per second)
+    rates:
+      - {prefix: "880",  description: BD other,  scope: bd_all,    rate: 0.40, increment: 1, min_seconds: 30}
+      - {prefix: "8801", description: BD mobile, scope: bd_mobile, rate: 0.40, increment: 1, min_seconds: 30}
+
+# Sample DID inventory for local/staging only. Production numbers are loaded from the carrier.
+sample_dids:
+  prefix: "0967800"
+  count: 40
+  premium_every: 10
+  monthly_price: 300
+  premium_price: 1500
