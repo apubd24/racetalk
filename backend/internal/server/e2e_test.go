@@ -279,8 +279,14 @@ func TestPaidSignupProvisionsStarterKitAndRatesCalls(t *testing.T) {
 		t.Fatal("credentials reveal failed")
 	}
 	qr := e.must(e.do("POST", "/api/v1/extensions/"+extID+"/qr", nil, auth), 200)
-	e.must(e.do("POST", "/public/v1/provision/qr", map[string]any{"token": qr.Body["token"]}, nil), 200)
+	prov := e.must(e.do("POST", "/public/v1/provision/qr", map[string]any{"token": qr.Body["token"]}, nil), 200)
 	e.must(e.do("POST", "/public/v1/provision/qr", map[string]any{"token": qr.Body["token"]}, nil), 410) // one-time
+	if sip, _ := prov.Body["sip"].(map[string]any); sip == nil || sip["password"] == "" || prov.Body["device_key"] == "" {
+		t.Fatalf("QR provisioning must return SIP credentials and a device key: %v", prov.Body)
+	}
+	push := map[string]any{"platform": "android", "push_kind": "fcm", "push_token": strings.Repeat("t", 40)}
+	e.must(e.do("POST", "/public/v1/devices/push", push, map[string]string{"X-Device-Key": prov.Body["device_key"].(string)}), 200)
+	e.must(e.do("POST", "/public/v1/devices/push", push, map[string]string{"X-Device-Key": "wrong"}), 401)
 	e.must(e.do("GET", "/api/v1/dashboard", nil, auth), 200)
 	// package limit enforced (25 extensions)
 	for i := 0; i < 23; i++ {

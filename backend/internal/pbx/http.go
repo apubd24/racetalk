@@ -25,6 +25,7 @@ func (h *Handler) Routes(mux *http.ServeMux, wrap func(http.HandlerFunc) http.Ha
 	mux.Handle("POST /api/v1/extensions/{id}/credentials", wrap(httpx.H(h.revealCredentials)))
 	mux.Handle("POST /api/v1/extensions/{id}/rotate-secret", wrap(httpx.H(h.rotate)))
 	mux.Handle("POST /api/v1/extensions/{id}/qr", wrap(httpx.H(h.qrToken)))
+	mux.HandleFunc("POST /public/v1/devices/push", httpx.H(h.registerPush))
 	mux.HandleFunc("POST /public/v1/provision/qr", httpx.H(h.redeemQR))
 
 	mux.Handle("GET /api/v1/agents", wrap(httpx.H(h.listAgents)))
@@ -258,8 +259,40 @@ func (h *Handler) redeemQR(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// a per-install key lets the app register its push token later (POST /public/v1/devices/push)
+	key := security.RandomToken(24)
+	if _, err := h.D.DB.Exec(r.Context(), `INSERT INTO extension_devices(extension_id,tenant_id,device_key_hash) VALUES ($1,$2,$3)`,
+		extID, tenantID, security.SHA256Hex(key)); err != nil {
+		return err
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, 200, c)
+	httpx.JSON(w, 200, map[string]any{"sip": c, "device_key": key})
+	return nil
+}
+
+// registerPush stores the app's push token (FCM on Android, PushKit VoIP on iOS) for its extension.
+func (h *Handler) registerPush(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Platform   string `json:"platform"`
+		Kind       string `json:"push_kind"`
+		Token      string `json:"push_token"`
+		AppVersion string `json:"app_version"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if (in.Platform != "android" && in.Platform != "ios") || (in.Kind != "fcm" && in.Kind != "apns_voip") || len(in.Token) < 20 || len(in.Token) > 4096 {
+		return httpx.BadRequest("platform, push_kind and push_token are required")
+	}
+	tag, err := h.D.DB.Exec(r.Context(), `UPDATE extension_devices SET platform=$2, push_kind=$3, push_token=$4, app_version=$5, last_seen_at=now()
+		WHERE device_key_hash=$1`, security.SHA256Hex(r.Header.Get("X-Device-Key")), in.Platform, in.Kind, in.Token, in.AppVersion)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return httpx.ErrUnauthorized
+	}
+	httpx.JSON(w, 200, map[string]any{"ok": true})
 	return nil
 }
 
