@@ -18,8 +18,8 @@ type Definition struct {
 // Node types: menu, play, time_check, transfer, collect, hangup.
 type Node struct {
 	Type      string            `json:"type"`
-	Prompt    map[string]string `json:"prompt,omitempty"`    // lang -> TTS text; "audio" -> stored file key
-	Options   map[string]string `json:"options,omitempty"`   // digit -> target
+	Prompt    map[string]string `json:"prompt,omitempty"`  // lang -> TTS text; "audio" -> stored file key
+	Options   map[string]string `json:"options,omitempty"` // digit -> target
 	Timeout   int               `json:"timeout_seconds,omitempty"`
 	MaxTries  int               `json:"max_tries,omitempty"`
 	NoInput   string            `json:"no_input,omitempty"`  // target
@@ -29,7 +29,7 @@ type Node struct {
 	TimeRule  *TimeSpec         `json:"time_rule,omitempty"` // time_check
 	Open      string            `json:"open,omitempty"`
 	Closed    string            `json:"closed,omitempty"`
-	Variable  string            `json:"variable,omitempty"`  // collect
+	Variable  string            `json:"variable,omitempty"` // collect
 	MaxDigits int               `json:"max_digits,omitempty"`
 }
 
@@ -102,12 +102,12 @@ func Parse(raw []byte) (*Definition, error) {
 
 // Action tells the controller what to do.
 type Action struct {
-	Kind      string `json:"kind"` // prompt_collect | play | route | hangup
-	Node      string `json:"node,omitempty"`
-	Prompt    string `json:"prompt,omitempty"`
-	Audio     string `json:"audio,omitempty"`
-	MaxDigits int    `json:"max_digits,omitempty"`
-	Timeout   int    `json:"timeout_seconds,omitempty"`
+	Kind      string  `json:"kind"` // prompt_collect | play | route | hangup
+	Node      string  `json:"node,omitempty"`
+	Prompt    string  `json:"prompt,omitempty"`
+	Audio     string  `json:"audio,omitempty"`
+	MaxDigits int     `json:"max_digits,omitempty"`
+	Timeout   int     `json:"timeout_seconds,omitempty"`
 	Route     *Target `json:"route,omitempty"`
 }
 

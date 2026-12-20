@@ -191,11 +191,11 @@ func (h *Handler) RetryDeliveries(ctx context.Context) error {
 		return err
 	}
 	type job struct {
-		id                 int64
-		url, eid, typ      string
-		sec, payload       []byte
-		at                 time.Time
-		attempts           int
+		id            int64
+		url, eid, typ string
+		sec, payload  []byte
+		at            time.Time
+		attempts      int
 	}
 	var jobs []job
 	for rows.Next() {
@@ -285,8 +285,8 @@ func (h *Handler) connectCRM(w http.ResponseWriter, r *http.Request) error {
 		return httpx.ErrNotFound
 	}
 	var in struct {
-		BaseURL string `json:"base_url"`
-		Token   string `json:"token"`
+		BaseURL string         `json:"base_url"`
+		Token   string         `json:"token"`
 		Options map[string]any `json:"options"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {

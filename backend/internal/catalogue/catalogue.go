@@ -25,9 +25,9 @@ import (
 // ---------------------------------------------------------------- seed file model
 
 type seedFile struct {
-	Currency   string        `yaml:"currency"`
-	Packages   []seedPackage `yaml:"packages"`
-	Addons     []struct {
+	Currency string        `yaml:"currency"`
+	Packages []seedPackage `yaml:"packages"`
+	Addons   []struct {
 		Code     string  `yaml:"code"`
 		Name     string  `yaml:"name"`
 		Unit     string  `yaml:"unit"`
@@ -253,32 +253,32 @@ func seedStarterKits(ctx context.Context, tx pgx.Tx, dir string) error {
 // ---------------------------------------------------------------- read model
 
 type Package struct {
-	Code                 string          `json:"code"`
-	Name                 string          `json:"name"`
-	Tagline              string          `json:"tagline"`
-	Audience             string          `json:"audience"`
-	Category             string          `json:"category"`
-	IsTrial              bool            `json:"is_trial"`
-	ContactSales         bool            `json:"contact_sales"`
-	Popular              bool            `json:"popular"`
-	VersionID            string          `json:"version_id"`
-	Version              int             `json:"version"`
-	BillingMode          string          `json:"billing_mode"`
-	Currency             string          `json:"currency"`
-	PriceMonthlyMinor    int64           `json:"price_monthly_minor"`
-	PriceYearlyMinor     int64           `json:"price_yearly_minor"`
-	PerSeat              bool            `json:"per_seat"`
-	SetupFeeMinor        int64           `json:"setup_fee_minor"`
-	TrialDays            int             `json:"trial_days"`
-	TrialCreditMinor     int64           `json:"trial_credit_minor"`
-	IncludedVoiceMinutes int             `json:"included_voice_minutes"`
-	IncludedAIMinutes    int             `json:"included_ai_minutes"`
-	FairUseMinutes       *int            `json:"fair_use_minutes,omitempty"`
-	CreditLimitMinor     int64           `json:"credit_limit_minor"`
-	RatePlan             string          `json:"rate_plan"`
-	Limits               map[string]int  `json:"limits"`
-	Entitlements         map[string]any  `json:"entitlements"`
-	Features             []string        `json:"features"`
+	Code                 string         `json:"code"`
+	Name                 string         `json:"name"`
+	Tagline              string         `json:"tagline"`
+	Audience             string         `json:"audience"`
+	Category             string         `json:"category"`
+	IsTrial              bool           `json:"is_trial"`
+	ContactSales         bool           `json:"contact_sales"`
+	Popular              bool           `json:"popular"`
+	VersionID            string         `json:"version_id"`
+	Version              int            `json:"version"`
+	BillingMode          string         `json:"billing_mode"`
+	Currency             string         `json:"currency"`
+	PriceMonthlyMinor    int64          `json:"price_monthly_minor"`
+	PriceYearlyMinor     int64          `json:"price_yearly_minor"`
+	PerSeat              bool           `json:"per_seat"`
+	SetupFeeMinor        int64          `json:"setup_fee_minor"`
+	TrialDays            int            `json:"trial_days"`
+	TrialCreditMinor     int64          `json:"trial_credit_minor"`
+	IncludedVoiceMinutes int            `json:"included_voice_minutes"`
+	IncludedAIMinutes    int            `json:"included_ai_minutes"`
+	FairUseMinutes       *int           `json:"fair_use_minutes,omitempty"`
+	CreditLimitMinor     int64          `json:"credit_limit_minor"`
+	RatePlan             string         `json:"rate_plan"`
+	Limits               map[string]int `json:"limits"`
+	Entitlements         map[string]any `json:"entitlements"`
+	Features             []string       `json:"features"`
 }
 
 const pkgSelect = `SELECT p.code,p.name,p.tagline,p.audience,p.category,p.is_trial,p.contact_sales,p.popular,

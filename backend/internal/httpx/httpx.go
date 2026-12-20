@@ -30,10 +30,10 @@ var (
 	ErrNotFound     = Err(404, "not_found", "not found")
 )
 
-func BadRequest(msg string) *Error             { return Err(400, "bad_request", msg) }
-func Conflict(msg string) *Error               { return Err(409, "conflict", msg) }
-func Unprocessable(code, msg string) *Error    { return Err(422, code, msg) }
-func PaymentRequired(code, msg string) *Error  { return Err(402, code, msg) }
+func BadRequest(msg string) *Error            { return Err(400, "bad_request", msg) }
+func Conflict(msg string) *Error              { return Err(409, "conflict", msg) }
+func Unprocessable(code, msg string) *Error   { return Err(422, code, msg) }
+func PaymentRequired(code, msg string) *Error { return Err(402, code, msg) }
 
 // H adapts an error-returning handler.
 func H(fn func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {

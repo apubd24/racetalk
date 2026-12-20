@@ -1,0 +1,23 @@
+[Unit]
+Description=raceTalk API (control plane)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=racetalk
+Group=racetalk
+WorkingDirectory=/srv/racetalk/backend
+EnvironmentFile=/etc/racetalk/api.env
+ExecStartPre=/usr/local/bin/racetalk migrate
+ExecStart=/usr/local/bin/racetalk api
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/log/racetalk
+
+[Install]
+WantedBy=multi-user.target

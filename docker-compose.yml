@@ -1,0 +1,45 @@
+# Local / staging stack: PostgreSQL, the API (serves website + portal), and Mailpit to read emails.
+# Asterisk and Kamailio run on their own hosts in staging/production (see deploy/asterisk, deploy/kamailio).
+# Usage: cp .env.example .env && docker compose up --build   →  http://localhost:8080
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: rt
+      POSTGRES_PASSWORD: ${RT_DB_PASSWORD:-rt-local-only}
+      POSTGRES_DB: racetalk
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rt -d racetalk"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["seed"]
+    env_file: .env
+    environment:
+      RT_DATABASE_URL: postgres://rt:${RT_DB_PASSWORD:-rt-local-only}@db:5432/racetalk
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["api"]
+    env_file: .env
+    environment:
+      RT_DATABASE_URL: postgres://rt:${RT_DB_PASSWORD:-rt-local-only}@db:5432/racetalk
+      SMTP_ADDR: mailpit:1025
+      RT_EMAIL_DRIVER: smtp
+    ports: ["8080:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["8025:8025"]
+
+volumes:
+  pgdata:

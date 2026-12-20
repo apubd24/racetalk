@@ -69,11 +69,11 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 
 type row struct {
 	ID, Status, Slug, Company, Contact, Email, Mobile, Language, Cycle string
-	PVID                                                              string
-	Seats, OTPAttempts, OTPSends, Risk                                int
-	OTPHash                                                           *string
-	OTPExp, HoldExp                                                   *time.Time
-	DIDID, TenantID, Failure                                          *string
+	PVID                                                               string
+	Seats, OTPAttempts, OTPSends, Risk                                 int
+	OTPHash                                                            *string
+	OTPExp, HoldExp                                                    *time.Time
+	DIDID, TenantID, Failure                                           *string
 }
 
 func (h *Handler) load(ctx context.Context, q db.Querier, r *http.Request, forUpdate bool) (*row, error) {
@@ -401,11 +401,11 @@ func (h *Handler) hold(w http.ResponseWriter, r *http.Request) error {
 
 // Quote is what the customer pays at signup.
 type Quote struct {
-	Lines      []billing.InvoiceLine `json:"lines"`
-	Subtotal   int64                 `json:"subtotal_minor"`
-	VAT        int64                 `json:"vat_minor"`
-	Total      int64                 `json:"total_minor"`
-	Trial      bool                  `json:"trial"`
+	Lines    []billing.InvoiceLine `json:"lines"`
+	Subtotal int64                 `json:"subtotal_minor"`
+	VAT      int64                 `json:"vat_minor"`
+	Total    int64                 `json:"total_minor"`
+	Trial    bool                  `json:"trial"`
 }
 
 func QuoteFor(ctx context.Context, q db.Querier, pkg *catalogue.Package, cycle string, seats int, didID *string, vatPct int) (*Quote, error) {

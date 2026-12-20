@@ -69,23 +69,23 @@ func RegisterPaymentHandlers(ps *payments.Service, vatPct int) {
 }
 
 type Summary struct {
-	BillingMode     string          `json:"billing_mode"`
-	Currency        string          `json:"currency"`
-	BalanceMinor    int64           `json:"balance_minor"`
-	CreditLimit     int64           `json:"credit_limit_minor"`
-	Package         string          `json:"package"`
-	PackageName     string          `json:"package_name"`
-	SubStatus       string          `json:"subscription_status"`
-	Cycle           string          `json:"billing_cycle"`
-	PeriodEnd       time.Time       `json:"current_period_end"`
-	TrialEndsAt     *time.Time      `json:"trial_ends_at"`
-	Minutes         []MinuteSummary `json:"minutes"`
-	OpenInvoices    int64           `json:"open_invoices_minor"`
-	UsageThisPeriod int64           `json:"usage_this_period_minor"`
-	Limits          map[string]int  `json:"limits"`
-	Entitlements    map[string]any  `json:"entitlements"`
+	BillingMode     string             `json:"billing_mode"`
+	Currency        string             `json:"currency"`
+	BalanceMinor    int64              `json:"balance_minor"`
+	CreditLimit     int64              `json:"credit_limit_minor"`
+	Package         string             `json:"package"`
+	PackageName     string             `json:"package_name"`
+	SubStatus       string             `json:"subscription_status"`
+	Cycle           string             `json:"billing_cycle"`
+	PeriodEnd       time.Time          `json:"current_period_end"`
+	TrialEndsAt     *time.Time         `json:"trial_ends_at"`
+	Minutes         []MinuteSummary    `json:"minutes"`
+	OpenInvoices    int64              `json:"open_invoices_minor"`
+	UsageThisPeriod int64              `json:"usage_this_period_minor"`
+	Limits          map[string]int     `json:"limits"`
+	Entitlements    map[string]any     `json:"entitlements"`
 	Bundles         []catalogue.Bundle `json:"available_bundles"`
-	Methods         []string        `json:"payment_methods"`
+	Methods         []string           `json:"payment_methods"`
 }
 
 func (h *Handler) summary(w http.ResponseWriter, r *http.Request) error {
@@ -395,7 +395,7 @@ func (h *Handler) changePackage(w http.ResponseWriter, r *http.Request) error {
 		key := fmt.Sprintf("change:%s:%d", subID, now.Unix())
 		if net > 0 {
 			if _, _, err := Post(r.Context(), tx, Entry{TenantID: t, AmountMinor: -(net + vat), Kind: "subscription",
-				Description: fmt.Sprintf("Change to %s (after ৳%.2f credit) incl. VAT", np.Name, float64(credit)/100),
+				Description:    fmt.Sprintf("Change to %s (after ৳%.2f credit) incl. VAT", np.Name, float64(credit)/100),
 				IdempotencyKey: key, AllowOverdraft: np.BillingMode == "postpaid"}); err != nil {
 				if err == ErrInsufficientFunds {
 					return httpx.PaymentRequired("insufficient_balance", fmt.Sprintf("top up ৳%.2f to change package", float64(net+vat)/100))

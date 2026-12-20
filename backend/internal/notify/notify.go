@@ -94,11 +94,17 @@ type SMTPEmail struct {
 
 // Composite routes SMS and email to separate drivers.
 type Composite struct {
-	SMSDriver   interface{ SMS(context.Context, string, string) error }
-	EmailDriver interface{ Email(context.Context, string, string, string) error }
+	SMSDriver interface {
+		SMS(context.Context, string, string) error
+	}
+	EmailDriver interface {
+		Email(context.Context, string, string, string) error
+	}
 }
 
-func (c Composite) SMS(ctx context.Context, to, text string) error { return c.SMSDriver.SMS(ctx, to, text) }
+func (c Composite) SMS(ctx context.Context, to, text string) error {
+	return c.SMSDriver.SMS(ctx, to, text)
+}
 func (c Composite) Email(ctx context.Context, to, s, b string) error {
 	return c.EmailDriver.Email(ctx, to, s, b)
 }

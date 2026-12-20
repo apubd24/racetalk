@@ -141,19 +141,19 @@ func CostMinor(perMin int64, seconds int64) int64 {
 const AIOverageMinor = 1500
 
 type CDR struct {
-	CallID      string    `json:"call_id"`
-	TenantID    string    `json:"tenant_id"`
-	Module      string    `json:"module"`
-	Direction   string    `json:"direction"`
-	Src         string    `json:"src"`
-	Dst         string    `json:"dst"`
-	StartedAt   time.Time `json:"started_at"`
-	AnsweredAt  *time.Time `json:"answered_at,omitempty"`
-	EndedAt     time.Time `json:"ended_at"`
-	Billsec     int       `json:"billsec"`
-	AISeconds   int       `json:"ai_seconds"`
-	Disposition string    `json:"disposition"`
-	RecordingKey string   `json:"recording_key,omitempty"`
+	CallID       string     `json:"call_id"`
+	TenantID     string     `json:"tenant_id"`
+	Module       string     `json:"module"`
+	Direction    string     `json:"direction"`
+	Src          string     `json:"src"`
+	Dst          string     `json:"dst"`
+	StartedAt    time.Time  `json:"started_at"`
+	AnsweredAt   *time.Time `json:"answered_at,omitempty"`
+	EndedAt      time.Time  `json:"ended_at"`
+	Billsec      int        `json:"billsec"`
+	AISeconds    int        `json:"ai_seconds"`
+	Disposition  string     `json:"disposition"`
+	RecordingKey string     `json:"recording_key,omitempty"`
 }
 
 type RatingResult struct {
@@ -237,7 +237,7 @@ func RateCDR(ctx context.Context, tx pgx.Tx, c CDR) (*RatingResult, error) {
 		if _, _, err := Post(ctx, tx, Entry{
 			TenantID: c.TenantID, AmountMinor: -total, Kind: "usage",
 			Description: fmt.Sprintf("%s call to %s (%ds)", c.Module, c.Dst, c.Billsec),
-			RefType: "cdr", RefID: c.CallID, IdempotencyKey: "cdr:" + c.CallID, AllowOverdraft: true,
+			RefType:     "cdr", RefID: c.CallID, IdempotencyKey: "cdr:" + c.CallID, AllowOverdraft: true,
 		}); err != nil {
 			return nil, err
 		}

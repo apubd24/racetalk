@@ -1,0 +1,10 @@
+; Copy to /etc/odbc.ini on each media node. Use a read-mostly DB role (e.g. rt_asterisk) that can
+; SELECT ps_*, rt_voicemail and UPDATE/INSERT ps_contacts only. Never commit the real password.
+[racetalk]
+Description = raceTalk realtime
+Driver      = PostgreSQL Unicode
+Servername  = 10.10.30.10
+Port        = 5432
+Database    = racetalk
+Username    = rt_asterisk
+Password    = CHANGE_ME

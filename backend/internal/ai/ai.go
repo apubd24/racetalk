@@ -22,20 +22,20 @@ import (
 )
 
 type Agent struct {
-	ID           string            `json:"id"`
-	TenantID     string            `json:"-"`
-	Name         string            `json:"name"`
-	Template     string            `json:"template"`
-	Persona      map[string]any    `json:"persona"`
-	Languages    []string          `json:"languages"`
-	Voice        string            `json:"voice"`
-	SystemPrompt string            `json:"system_prompt"`
-	Tools        []string          `json:"tools"`
-	HandoffQueue *string           `json:"handoff_queue_id"`
-	MaxSeconds   int               `json:"max_call_seconds"`
-	Enabled      bool              `json:"enabled"`
-	Status       string            `json:"status"`
-	Version      int               `json:"version"`
+	ID           string         `json:"id"`
+	TenantID     string         `json:"-"`
+	Name         string         `json:"name"`
+	Template     string         `json:"template"`
+	Persona      map[string]any `json:"persona"`
+	Languages    []string       `json:"languages"`
+	Voice        string         `json:"voice"`
+	SystemPrompt string         `json:"system_prompt"`
+	Tools        []string       `json:"tools"`
+	HandoffQueue *string        `json:"handoff_queue_id"`
+	MaxSeconds   int            `json:"max_call_seconds"`
+	Enabled      bool           `json:"enabled"`
+	Status       string         `json:"status"`
+	Version      int            `json:"version"`
 }
 
 type NewAgent struct {
@@ -514,4 +514,6 @@ func Converse(ctx context.Context, q db.Querier, brain Brain, a *Agent, history 
 }
 
 // Load returns a tenant's AI agent (used by the AI gateway converse endpoint).
-func Load(ctx context.Context, q db.Querier, tenantID, id string) (*Agent, error) { return load(ctx, q, tenantID, id) }
+func Load(ctx context.Context, q db.Querier, tenantID, id string) (*Agent, error) {
+	return load(ctx, q, tenantID, id)
+}

@@ -51,6 +51,7 @@ type ARI struct {
 	BaseURL, User, Pass string
 	Trunk               string // PJSIP endpoint of the carrier pair, e.g. "carrier"
 	HTTP                *http.Client
+	DB                  db.Querier // for TTS keys of one-off calls (voice OTP)
 }
 
 // Originate places a call into dialplan context rt-campaign. It implements voiceblast.Originator.
@@ -64,6 +65,19 @@ func (a *ARI) Originate(ctx context.Context, r voiceblast.CallRequest) (string, 
 	vars := map[string]string{
 		"RT_CALL_ID": callID, "RT_TENANT": r.TenantID, "RT_CAMPAIGN": r.CampaignID, "RT_CONTACT": r.ContactID,
 		"RT_MAX_MS": strconv.FormatInt(r.MaxSeconds*1000, 10), "RT_DST": r.To,
+		// runs even when the callee never answers, so every attempt gets a result + CDR
+		"CHANNEL(hangup_handler_push)": "rt-hangup,s,1(outbound,voiceblast)",
+	}
+	if r.CampaignID == "" {
+		// one-off announcement (voice OTP): the dialplan plays RT_SOUND instead of asking for a campaign
+		vars["CHANNEL(hangup_handler_push)"] = "rt-hangup,s,1(outbound,pbx)"
+		text := msg.TTS["bn"]
+		if text == "" {
+			text = msg.TTS["en"]
+		}
+		if a.DB != nil {
+			vars["RT_SOUND"] = TTSKey(ctx, a.DB, "bn", text)
+		}
 	}
 	body, _ := json.Marshal(map[string]any{"variables": vars})
 	q := url.Values{
@@ -98,12 +112,14 @@ type Handler struct {
 
 func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /internal/v1/dialplan/inbound", h.guard(h.inbound))
+	mux.HandleFunc("GET /internal/v1/dialplan/tenant", h.guard(h.didTenant))
 	mux.HandleFunc("GET /internal/v1/dialplan/ivr", h.guard(h.ivr))
 	mux.HandleFunc("GET /internal/v1/dialplan/outbound", h.guard(h.outbound))
 	mux.HandleFunc("GET /internal/v1/dialplan/campaign", h.guard(h.campaign))
 	mux.HandleFunc("POST /internal/v1/cdrs", h.guard(h.cdr))
 	mux.HandleFunc("POST /internal/v1/calls/authorize", h.guard(h.authorize))
 	mux.HandleFunc("POST /internal/v1/ai/converse", h.guard(h.converse))
+	mux.HandleFunc("GET /internal/v1/ai/sessions/{id}", h.guard(h.aiSession))
 }
 
 func (h *Handler) guard(fn func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
@@ -184,11 +200,25 @@ func (h *Handler) target(ctx context.Context, tenantID, slug, kind, ref string, 
 		if h.D.DB.QueryRow(ctx, `SELECT id, enabled FROM ai_agents WHERE tenant_id=$1 AND `+col+`=$2`, tenantID, ref).Scan(&id, &enabled) != nil || !enabled {
 			return []string{"hangup"}
 		}
-		return []string{"ai", id}
+		var sid string
+		if h.D.DB.QueryRow(ctx, `INSERT INTO ai_call_sessions(tenant_id,agent_id) VALUES ($1,$2) RETURNING id`, tenantID, id).Scan(&sid) != nil {
+			return []string{"hangup"}
+		}
+		return []string{"ai", id, sid}
 	case "external":
 		return []string{"dial", "PJSIP/" + billing.NormalizeBD(ref) + "@carrier", "30", ""}
 	}
 	return []string{"hangup"}
+}
+
+// didTenant tells the dialplan which tenant owns a DID ("tenant_id|slug"), so the
+// inbound leg's CDR can be posted to the right account. Unknown DIDs return "|".
+func (h *Handler) didTenant(w http.ResponseWriter, r *http.Request) error {
+	d, err := h.lookupDID(r.Context(), r.URL.Query().Get("did"))
+	if err != nil {
+		return say(w, "", "")
+	}
+	return say(w, d.tenantID, d.slug)
 }
 
 // inbound: first decision for a call to a DID.
@@ -221,6 +251,19 @@ func (h *Handler) ivr(w http.ResponseWriter, r *http.Request) error {
 	var slug string
 	if h.D.DB.QueryRow(r.Context(), `SELECT slug FROM tenants WHERE id=$1`, q.Get("tenant")).Scan(&slug) != nil {
 		return say(w, "hangup")
+	}
+	// hand-off from an AI agent: "queue:<id>", "extension:<id>", "voicemail:<id>"
+	if ho := q.Get("handoff"); ho != "" {
+		kind, ref, _ := strings.Cut(ho, ":")
+		if kind == "voicemail" {
+			var num string
+			h.D.DB.QueryRow(r.Context(), `SELECT number FROM extensions WHERE id::text=$1 AND tenant_id=$2`, ref, q.Get("tenant")).Scan(&num)
+			return say(w, "voicemail", num+"@"+slug)
+		}
+		if kind != "queue" && kind != "extension" {
+			return say(w, "hangup")
+		}
+		return say(w, h.target(r.Context(), q.Get("tenant"), slug, kind, ref, true)...)
 	}
 	tries, _ := strconv.Atoi(q.Get("tries"))
 	return h.runFlow(w, r, q.Get("tenant"), slug, q.Get("flow"), q.Get("node"), q.Get("input"), tries)
@@ -406,6 +449,21 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// aiSession lets the AI gateway resolve an AudioSocket session id to its tenant and agent.
+func (h *Handler) aiSession(w http.ResponseWriter, r *http.Request) error {
+	var tenantID, agentID string
+	if err := h.D.DB.QueryRow(r.Context(), `SELECT tenant_id, agent_id FROM ai_call_sessions WHERE id=$1 AND ended_at IS NULL
+		AND created_at > now()-interval '4 hours'`, r.PathValue("id")).Scan(&tenantID, &agentID); err != nil {
+		return httpx.ErrNotFound
+	}
+	a, err := ai.Load(r.Context(), h.D.DB, tenantID, agentID)
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, 200, map[string]any{"tenant_id": tenantID, "agent": a})
+	return nil
+}
+
 // converse: one AI turn for the AI gateway (after STT; reply text goes to TTS).
 func (h *Handler) converse(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
@@ -437,7 +495,7 @@ func (a *ARI) ClickToCall(ctx context.Context, tenantID, extUser, to, callerID s
 	callID := fmt.Sprintf("rt-c2c-%s", security.RandomToken(10))
 	body, _ := json.Marshal(map[string]any{"variables": map[string]string{
 		"RT_CALL_ID": callID, "RT_TENANT": tenantID, "RT_DST": billing.NormalizeBD(to), "RT_CID": callerID,
-		"RT_MAX_MS": strconv.FormatInt(maxSeconds*1000, 10)}})
+		"RT_MAX_MS": strconv.FormatInt(maxSeconds*1000, 10), "CHANNEL(hangup_handler_push)": "rt-hangup,s,1(outbound,pbx)"}})
 	q := url.Values{"endpoint": {"PJSIP/" + extUser}, "context": {"rt-click2call"}, "extension": {"s"}, "priority": {"1"},
 		"callerId": {"Click to call <" + to + ">"}, "timeout": {"30"}, "channelId": {callID}}
 	req, _ := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(a.BaseURL, "/")+"/ari/channels?"+q.Encode(), bytes.NewReader(body))

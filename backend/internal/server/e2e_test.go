@@ -233,18 +233,18 @@ func TestPaidSignupProvisionsStarterKitAndRatesCalls(t *testing.T) {
 
 	// starter kit
 	checks := map[string]int{
-		`SELECT count(*) FROM extensions WHERE tenant_id=$1 AND number IN ('101','102')`:                          2,
-		`SELECT count(*) FROM ps_endpoints WHERE set_var='RT_TENANT='||$1`:                                         2,
-		`SELECT count(*) FROM agents a JOIN extensions e ON e.id=a.extension_id WHERE a.tenant_id=$1`:              2,
+		`SELECT count(*) FROM extensions WHERE tenant_id=$1 AND number IN ('101','102')`:                                2,
+		`SELECT count(*) FROM ps_endpoints WHERE set_var='RT_TENANT='||$1`:                                              2,
+		`SELECT count(*) FROM agents a JOIN extensions e ON e.id=a.extension_id WHERE a.tenant_id=$1`:                   2,
 		`SELECT count(*) FROM queue_members m JOIN queues q ON q.id=m.queue_id WHERE q.tenant_id=$1 AND q.name='Sales'`: 2,
-		`SELECT count(*) FROM flows WHERE tenant_id=$1 AND kind='ivr' AND name='Welcome' AND published`:            1,
-		`SELECT count(*) FROM inbound_routes WHERE tenant_id=$1 AND target_type='flow'`:                            1,
-		`SELECT count(*) FROM campaigns WHERE tenant_id=$1 AND status='draft'`:                                     1,
-		`SELECT count(*) FROM contacts WHERE tenant_id=$1 AND verified AND phone='8801711000001'`:                  1,
-		`SELECT count(*) FROM ai_agents WHERE tenant_id=$1 AND name='Receptionist'`:                                1,
-		`SELECT count(*) FROM onboarding_tasks WHERE tenant_id=$1`:                                                 7,
-		`SELECT count(*) FROM invoices WHERE tenant_id=$1 AND status='paid' AND total_minor=575000`:                1,
-		`SELECT count(*) FROM dids WHERE tenant_id=$1 AND status='assigned'`:                                       1,
+		`SELECT count(*) FROM flows WHERE tenant_id=$1 AND kind='ivr' AND name='Welcome' AND published`:                 1,
+		`SELECT count(*) FROM inbound_routes WHERE tenant_id=$1 AND target_type='flow'`:                                 1,
+		`SELECT count(*) FROM campaigns WHERE tenant_id=$1 AND status='draft'`:                                          1,
+		`SELECT count(*) FROM contacts WHERE tenant_id=$1 AND verified AND phone='8801711000001'`:                       1,
+		`SELECT count(*) FROM ai_agents WHERE tenant_id=$1 AND name='Receptionist'`:                                     1,
+		`SELECT count(*) FROM onboarding_tasks WHERE tenant_id=$1`:                                                      7,
+		`SELECT count(*) FROM invoices WHERE tenant_id=$1 AND status='paid' AND total_minor=575000`:                     1,
+		`SELECT count(*) FROM dids WHERE tenant_id=$1 AND status='assigned'`:                                            1,
 	}
 	for sql, want := range checks {
 		if got := e.count(sql, tenantID); got != want {

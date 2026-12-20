@@ -51,7 +51,7 @@ func New(d *app.Deps) *Server {
 	var orig voiceblast.Originator = voiceblast.LogOriginator{}
 	var click connect.ClickDialer = connect.LogClickDialer{}
 	if d.Cfg.ARIURL != "" {
-		ari := &callcontrol.ARI{BaseURL: d.Cfg.ARIURL, User: d.Cfg.ARIUser, Pass: d.Cfg.ARIPass, Trunk: "carrier"}
+		ari := &callcontrol.ARI{BaseURL: d.Cfg.ARIURL, User: d.Cfg.ARIUser, Pass: d.Cfg.ARIPass, Trunk: "carrier", DB: d.DB}
 		orig, click = ari, ari
 	}
 	var brain ai.Brain

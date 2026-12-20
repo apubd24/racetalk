@@ -266,12 +266,12 @@ func (h *Handler) redeemQR(w http.ResponseWriter, r *http.Request) error {
 // ---------------------------------------------------------------- agents & queues
 
 type Agent struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Extension   *string `json:"extension"`
-	State       string  `json:"state"`
-	UserID      *string `json:"user_id"`
-	Email       *string `json:"email"`
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Extension *string `json:"extension"`
+	State     string  `json:"state"`
+	UserID    *string `json:"user_id"`
+	Email     *string `json:"email"`
 }
 
 func (h *Handler) listAgents(w http.ResponseWriter, r *http.Request) error {
@@ -564,16 +564,16 @@ func (h *Handler) setRoute(w http.ResponseWriter, r *http.Request) error {
 }
 
 type CDRRow struct {
-	CallID      string     `json:"call_id"`
-	Module      string     `json:"module"`
-	Direction   string     `json:"direction"`
-	Src         string     `json:"src"`
-	Dst         string     `json:"dst"`
-	StartedAt   time.Time  `json:"started_at"`
-	Billsec     int        `json:"billsec"`
-	Disposition string     `json:"disposition"`
-	CostMinor   int64      `json:"cost_minor"`
-	BundleSecs  int        `json:"bundle_seconds"`
+	CallID      string    `json:"call_id"`
+	Module      string    `json:"module"`
+	Direction   string    `json:"direction"`
+	Src         string    `json:"src"`
+	Dst         string    `json:"dst"`
+	StartedAt   time.Time `json:"started_at"`
+	Billsec     int       `json:"billsec"`
+	Disposition string    `json:"disposition"`
+	CostMinor   int64     `json:"cost_minor"`
+	BundleSecs  int       `json:"bundle_seconds"`
 }
 
 func (h *Handler) listCDRs(w http.ResponseWriter, r *http.Request) error {

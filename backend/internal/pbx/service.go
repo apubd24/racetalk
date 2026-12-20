@@ -52,16 +52,16 @@ func CheckLimit(ctx context.Context, q db.Querier, tenantID, key string) error {
 }
 
 type Extension struct {
-	ID          string `json:"id"`
-	Number      string `json:"number"`
-	Name        string `json:"name"`
-	SIPUsername string `json:"sip_username"`
-	Voicemail   bool   `json:"voicemail"`
-	DND         bool   `json:"dnd"`
-	Recording   bool   `json:"recording"`
+	ID          string  `json:"id"`
+	Number      string  `json:"number"`
+	Name        string  `json:"name"`
+	SIPUsername string  `json:"sip_username"`
+	Voicemail   bool    `json:"voicemail"`
+	DND         bool    `json:"dnd"`
+	Recording   bool    `json:"recording"`
 	ForwardTo   *string `json:"forward_to,omitempty"`
-	Status      string `json:"status"`
-	Online      bool   `json:"online"`
+	Status      string  `json:"status"`
+	Online      bool    `json:"online"`
 }
 
 var extNumRe = regexp.MustCompile(`^[0-9]{2,6}$`)
