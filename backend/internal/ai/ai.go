@@ -47,6 +47,9 @@ type NewAgent struct {
 	Tools        []string       `json:"tools"`
 	HandoffQueue *string        `json:"handoff_queue_id"`
 	Enabled      bool           `json:"enabled"`
+	// StarterDraft is set only by provisioning: the starter kit always gets a draft
+	// receptionist (as a preview), even on packages whose AI agent limit is 0.
+	StarterDraft bool `json:"-"`
 }
 
 // AllowedTools are the only tools an AI agent may be given. Each is tenant-checked by the controller.
@@ -59,7 +62,9 @@ var AllowedTools = map[string]string{
 }
 
 func CreateAgent(ctx context.Context, tx pgx.Tx, tenantID string, a NewAgent) (string, error) {
-	if err := pbx.CheckLimit(ctx, tx, tenantID, "ai_agents"); err != nil {
+	if a.StarterDraft {
+		a.Enabled = false
+	} else if err := pbx.CheckLimit(ctx, tx, tenantID, "ai_agents"); err != nil {
 		return "", err
 	}
 	for _, t := range a.Tools {

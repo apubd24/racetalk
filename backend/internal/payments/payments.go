@@ -215,7 +215,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /public/v1/payments/{gateway}/ipn", httpx.H(s.ipn))
 	mux.HandleFunc("GET /public/v1/payments/{gateway}/return", httpx.H(s.ret))
 	mux.HandleFunc("POST /public/v1/payments/{gateway}/return", httpx.H(s.ret))
-	mux.HandleFunc("GET /public/v1/payments/status/{tran_id}", httpx.H(s.status))
+	mux.HandleFunc("GET /public/v1/payment-status/{tran_id}", httpx.H(s.status))
 	mux.HandleFunc("GET /public/v1/payments/methods", httpx.H(func(w http.ResponseWriter, r *http.Request) error {
 		httpx.JSON(w, 200, map[string]any{"methods": s.Available()})
 		return nil

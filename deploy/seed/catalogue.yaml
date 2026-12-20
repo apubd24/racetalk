@@ -94,6 +94,7 @@ packages:
     sort: 40
     billing_mode: postpaid
     per_seat: true
+    rate_plan: callcenter
     price_monthly: 2500
     price_yearly: 25000
     included_voice_minutes: 1000

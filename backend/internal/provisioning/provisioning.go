@@ -523,7 +523,7 @@ func (p *Provisioner) stepAI(ctx context.Context, tx pgx.Tx, s *state) (map[stri
 		persona["greeting_"+l] = s.sub(g)
 	}
 	id, err := ai.CreateAgent(ctx, tx, s.TenantID, ai.NewAgent{Name: a.Name, Template: a.Template, Persona: persona, Languages: a.Languages,
-		Tools: a.Tools, HandoffQueue: hq, Enabled: enabled,
+		Tools: a.Tools, HandoffQueue: hq, Enabled: enabled, StarterDraft: !enabled,
 		SystemPrompt: "Greet callers for " + s.Company + ", answer simple questions from the company information, take messages, and transfer to the Sales team when asked."})
 	if err != nil {
 		return nil, err
