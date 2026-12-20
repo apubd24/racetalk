@@ -364,7 +364,7 @@
     document.getElementById("chg").onclick = () => modal("Change package", [{ name: "package_code", label: "Package", type: "select", options: pkgs.map(p => [p.code, p.name + " · " + money(p.price_monthly_minor) + "/month" + (p.per_seat ? " per seat" : "")]), value: bs.package },
       { name: "billing_cycle", label: "Billing", type: "select", options: [["monthly", "Monthly"], ["yearly", "Yearly"]], value: bs.billing_cycle }, { name: "seats", label: "Seats (per-seat packages)", type: "number", value: 1 }],
       v => POST("/api/v1/billing/change-package", { ...v, seats: +v.seats || 1 }).then(r => { toast(r.message || "Package changed"); route(); }),
-      { intro: "Upgrades start now and you pay the difference for the rest of this period from your wallet. Downgrades start at your next renewal." });
+      { intro: "The new package starts now. Unused time on your current package is credited, and the difference is charged to your wallet." });
   };
 
   pages.users = async () => {

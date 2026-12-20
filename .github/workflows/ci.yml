@@ -32,3 +32,13 @@ jobs:
           printf '#!define PUBLIC_IP "127.0.0.1"\n#!define PRIVATE_IP "127.0.0.1"\n' > /tmp/kam/kamailio-local.cfg
           sed -i 's#/etc/kamailio/tls.cfg#/tmp/kam/tls.cfg#' /tmp/kam/kamailio.cfg && touch /tmp/kam/tls.cfg
           cd /tmp/kam && kamailio -c -f kamailio.cfg -L /usr/lib/x86_64-linux-gnu/kamailio/modules
+  mobile:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
