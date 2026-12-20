@@ -308,3 +308,26 @@ CREATE TABLE ps_contacts (
     endpoint            varchar(255),
     prune_on_boot       varchar(3)
 );
+
+-- Voice OTP API (sent via the VoiceBlast lane)
+CREATE TABLE voice_otps (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id   uuid NOT NULL REFERENCES tenants(id),
+    phone       text NOT NULL,
+    code_hash   text NOT NULL,
+    attempts    int NOT NULL DEFAULT 0,
+    call_id     text,
+    expires_at  timestamptz NOT NULL,
+    verified_at timestamptz,
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX voice_otps_tenant_idx ON voice_otps(tenant_id, created_at DESC);
+
+-- Rendered TTS prompts (text -> sound file key used by Asterisk)
+CREATE TABLE tts_cache (
+    key        text PRIMARY KEY,           -- sha1(lang|voice|text)
+    lang       text NOT NULL,
+    text       text NOT NULL,
+    status     text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','ready','failed')),
+    created_at timestamptz NOT NULL DEFAULT now()
+);

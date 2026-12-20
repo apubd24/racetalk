@@ -507,3 +507,6 @@ func Converse(ctx context.Context, q db.Querier, brain Brain, a *Agent, history 
 	}
 	return RulesBrain{}.Reply(ctx, a, kb, history, msg)
 }
+
+// Load returns a tenant's AI agent (used by the AI gateway converse endpoint).
+func Load(ctx context.Context, q db.Querier, tenantID, id string) (*Agent, error) { return load(ctx, q, tenantID, id) }

@@ -1,0 +1,153 @@
+// Package server wires every module into one HTTP handler plus background workers.
+package server
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/apubd24/racetalk/backend/internal/account"
+	"github.com/apubd24/racetalk/backend/internal/ai"
+	"github.com/apubd24/racetalk/backend/internal/app"
+	"github.com/apubd24/racetalk/backend/internal/auth"
+	"github.com/apubd24/racetalk/backend/internal/billing"
+	"github.com/apubd24/racetalk/backend/internal/callcontrol"
+	"github.com/apubd24/racetalk/backend/internal/catalogue"
+	"github.com/apubd24/racetalk/backend/internal/connect"
+	"github.com/apubd24/racetalk/backend/internal/events"
+	"github.com/apubd24/racetalk/backend/internal/httpx"
+	"github.com/apubd24/racetalk/backend/internal/payments"
+	"github.com/apubd24/racetalk/backend/internal/pbx"
+	"github.com/apubd24/racetalk/backend/internal/provisioning"
+	"github.com/apubd24/racetalk/backend/internal/signup"
+	"github.com/apubd24/racetalk/backend/internal/voiceblast"
+)
+
+type Server struct {
+	D           *app.Deps
+	Handler     http.Handler
+	Payments    *payments.Service
+	Provisioner *provisioning.Provisioner
+	Dialer      *voiceblast.Dialer
+	Relay       *events.Relay
+	Connect     *connect.Handler
+}
+
+func New(d *app.Deps) *Server {
+	s := &Server{D: d}
+	mux := http.NewServeMux()
+	authSvc := &auth.Service{D: d}
+	wrap := func(h http.HandlerFunc) http.Handler { return httpx.Auth(authSvc)(h) }
+	admin := func(h http.HandlerFunc) http.Handler { return httpx.Auth(authSvc, "super_admin", "platform_support")(h) }
+
+	// media-layer drivers: ARI when configured, log drivers otherwise (no real calls)
+	var orig voiceblast.Originator = voiceblast.LogOriginator{}
+	var click connect.ClickDialer = connect.LogClickDialer{}
+	if d.Cfg.ARIURL != "" {
+		ari := &callcontrol.ARI{BaseURL: d.Cfg.ARIURL, User: d.Cfg.ARIUser, Pass: d.Cfg.ARIPass, Trunk: "carrier"}
+		orig, click = ari, ari
+	}
+	var brain ai.Brain
+	if os.Getenv("AI_LLM_PROVIDER") == "anthropic" {
+		brain = ai.NewClaudeBrainFromEnv()
+	}
+
+	s.Payments = payments.NewService(d)
+	s.Provisioner = provisioning.New(d)
+	s.Dialer = &voiceblast.Dialer{D: d, Orig: orig}
+	s.Connect = &connect.Handler{D: d, Click: click, Orig: orig}
+	s.Payments.OnSuccess("signup", signup.OnPaid)
+	billing.RegisterPaymentHandlers(s.Payments, d.Cfg.VATPercent)
+	s.Relay = &events.Relay{DB: d.DB, Subs: []events.Subscriber{s.Connect.Subscriber}}
+
+	(&catalogue.Handler{D: d}).Routes(mux)
+	s.Payments.Routes(mux)
+	(&signup.Handler{D: d, Payments: s.Payments, Kick: s.Provisioner.Kick}).Routes(mux)
+	authSvc.Routes(mux, wrap)
+	(&pbx.Handler{D: d}).Routes(mux, wrap)
+	(&voiceblast.Handler{D: d, Dialer: s.Dialer}).Routes(mux, wrap)
+	(&ai.Handler{D: d, Brain: brain}).Routes(mux, wrap)
+	(&billing.Handler{D: d, Payments: s.Payments}).Routes(mux, wrap)
+	s.Connect.Routes(mux, wrap)
+	(&account.Handler{D: d, Kick: s.Provisioner.Kick}).Routes(mux, wrap, admin)
+	(&callcontrol.Handler{D: d, Token: os.Getenv("RT_INTERNAL_TOKEN"), Brain: brain}).Routes(mux)
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := d.DB.Ping(ctx); err != nil {
+			http.Error(w, "db not ready", 503)
+			return
+		}
+		w.Write([]byte("ready"))
+	})
+
+	// Local/single-node convenience: serve the static website at / and the portal at /portal/.
+	// In production nginx serves these from the www/app hosts.
+	if d.Cfg.Env != "production" {
+		if st, err := os.Stat(d.Cfg.PortalDir); err == nil && st.IsDir() {
+			mux.Handle("GET /portal/", spa("/portal/", d.Cfg.PortalDir))
+		}
+		if st, err := os.Stat(d.Cfg.WebsiteDir); err == nil && st.IsDir() {
+			mux.Handle("GET /", http.FileServer(http.Dir(d.Cfg.WebsiteDir)))
+		}
+	}
+
+	var h http.Handler = mux
+	h = httpx.CORS(d.Cfg.CORSOrigins, h)
+	h = httpx.SecurityHeaders(h)
+	h = httpx.Logging(h)
+	s.Handler = h
+	return s
+}
+
+func spa(prefix, dir string) http.Handler {
+	fs := http.StripPrefix(prefix, http.FileServer(http.Dir(dir)))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, prefix)
+		if p != "" {
+			if _, err := os.Stat(filepath.Join(dir, filepath.Clean("/"+p))); err != nil {
+				http.ServeFile(w, r, filepath.Join(dir, "index.html"))
+				return
+			}
+		}
+		fs.ServeHTTP(w, r)
+	})
+}
+
+// RunWorkers starts background loops: provisioning, dialer, outbox relay, webhooks, renewals, expiry.
+func (s *Server) RunWorkers(ctx context.Context) {
+	go s.Provisioner.Run(ctx)
+	go s.Dialer.Run(ctx)
+	go s.Relay.Run(ctx)
+	go every(ctx, 15*time.Second, "webhooks", func(ctx context.Context) error { return s.Connect.RetryDeliveries(ctx) })
+	go every(ctx, 5*time.Minute, "renewals", func(ctx context.Context) error {
+		_, err := billing.RenewDue(ctx, s.D.DB, s.D.Cfg.VATPercent, time.Now())
+		return err
+	})
+	go every(ctx, 1*time.Hour, "overdue", func(ctx context.Context) error {
+		_, err := billing.SuspendOverdue(ctx, s.D.DB, 7)
+		return err
+	})
+	go every(ctx, 1*time.Minute, "signup-expiry", func(ctx context.Context) error { return signup.ExpireStale(ctx, s.D.DB) })
+}
+
+func every(ctx context.Context, d time.Duration, name string, fn func(context.Context) error) {
+	t := time.NewTicker(d)
+	defer t.Stop()
+	for {
+		if err := fn(ctx); err != nil {
+			slog.Error("worker", "name", name, "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
