@@ -214,7 +214,7 @@ func isBangla(s string) bool {
 // RulesBrain answers without any external AI vendor: greeting, KB match, hand-off keywords.
 type RulesBrain struct{}
 
-var handoffWords = []string{"human", "agent", "person", "operator", "representative", "মানুষ", "এজেন্ট", "অপারেটর", "কথা বলতে চাই"}
+var handoffWords = []string{"human", "agent", "person", "operator", "representative", "talk to sales", "talk to someone", "speak to", "sales team", "মানুষ", "এজেন্ট", "অপারেটর", "কথা বলতে চাই"}
 var byeWords = []string{"bye", "thanks", "thank you", "ধন্যবাদ", "আল্লাহ হাফেজ"}
 
 func (RulesBrain) Reply(_ context.Context, a *Agent, kb []string, history []Turn, caller string) (*Reply, error) {

@@ -190,12 +190,12 @@ addons:
 # Voice and AI minute packages (bought from the wallet or by payment; valid validity_days)
 minute_bundles:
   - {code: voice_500, name: 500 BD minutes, kind: voice, minutes: 500, scope: bd_all, validity_days: 30, price: 225}
-  - {code: voice_1000, name: 1,000 BD minutes, kind: voice, minutes: 1000, scope: bd_all, validity_days: 30, price: 420}
-  - {code: voice_5000, name: 5,000 BD minutes, kind: voice, minutes: 5000, scope: bd_all, validity_days: 30, price: 1900}
-  - {code: voice_20000, name: 20,000 BD minutes, kind: voice, minutes: 20000, scope: bd_all, validity_days: 60, price: 7000}
+  - {code: voice_1000, name: "1,000 BD minutes", kind: voice, minutes: 1000, scope: bd_all, validity_days: 30, price: 420}
+  - {code: voice_5000, name: "5,000 BD minutes", kind: voice, minutes: 5000, scope: bd_all, validity_days: 30, price: 1900}
+  - {code: voice_20000, name: "20,000 BD minutes", kind: voice, minutes: 20000, scope: bd_all, validity_days: 60, price: 7000}
   - {code: ai_100, name: 100 AI minutes, kind: ai, minutes: 100, validity_days: 30, price: 1500}
   - {code: ai_500, name: 500 AI minutes, kind: ai, minutes: 500, validity_days: 30, price: 6500}
-  - {code: ai_2000, name: 2,000 AI minutes, kind: ai, minutes: 2000, validity_days: 60, price: 24000}
+  - {code: ai_2000, name: "2,000 AI minutes", kind: ai, minutes: 2000, validity_days: 60, price: 24000}
 
 rate_plans:
   - code: standard

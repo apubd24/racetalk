@@ -74,7 +74,7 @@ func Load() (*Config, error) {
 		SMTPFrom:       env("SMTP_FROM", "raceTalk <no-reply@localhost>"),
 		SeedDir:        env("RT_SEED_DIR", "../deploy/seed"),
 		WebsiteDir:     env("RT_WEBSITE_DIR", "../website"),
-		PortalDir:      env("RT_PORTAL_DIR", "../portal/dist"),
+		PortalDir:      env("RT_PORTAL_DIR", "../portal"),
 		SignupOpen:     env("RT_SIGNUP_OPEN", "true") == "true",
 		ARIURL:         os.Getenv("ARI_URL"),
 		ARIUser:        os.Getenv("ARI_USER"),
