@@ -22,7 +22,7 @@ automatic provisioning and prepaid / postpaid / unlimited billing.
 
 ## Run it locally
 
-Needs Go 1.25+ and PostgreSQL 16.
+Needs Go 1.26+ and PostgreSQL 16.
 
 ```bash
 sudo -u postgres psql -c "CREATE ROLE rt LOGIN SUPERUSER PASSWORD 'rt'"   # local dev only

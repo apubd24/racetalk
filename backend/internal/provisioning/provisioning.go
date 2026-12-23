@@ -320,7 +320,9 @@ func (p *Provisioner) stepTenant(ctx context.Context, tx pgx.Tx, s *state) (map[
 		status = "restricted" // trials: verified numbers only, BD calls only, until upgraded
 	}
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO tenants(slug,name,status,language,business_profile) VALUES ($1,$2,$3,$4,$5)
+	// website self-signups belong to the default web KAM (Digital Marketing) until sales reassigns them
+	err := tx.QueryRow(ctx, `INSERT INTO tenants(slug,name,status,language,business_profile,acquisition_channel,kam_id)
+		VALUES ($1,$2,$3,$4,$5,'website',(SELECT id FROM kams WHERE is_default_web AND active))
 		ON CONFLICT (slug) DO NOTHING RETURNING id`, s.Slug, s.Company, status, s.Lang, s.Profile).Scan(&id)
 	if db.IsNoRows(err) {
 		return nil, fmt.Errorf("tenant slug %s already exists", s.Slug)

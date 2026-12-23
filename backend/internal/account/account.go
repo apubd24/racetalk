@@ -135,8 +135,9 @@ func (h *Handler) stats(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *Handler) tenants(w http.ResponseWriter, r *http.Request) error {
-	rows, err := h.D.DB.Query(r.Context(), `SELECT t.id,t.slug,t.name,t.status,t.billing_mode,COALESCE(p.code,''),COALESCE(w.balance_minor,0),t.created_at
-		FROM tenants t LEFT JOIN wallets w ON w.tenant_id=t.id
+	rows, err := h.D.DB.Query(r.Context(), `SELECT t.id,t.slug,t.name,t.status,t.billing_mode,COALESCE(p.code,''),COALESCE(w.balance_minor,0),t.created_at,
+		COALESCE(k.id::text,''),COALESCE(k.name,''),t.acquisition_channel
+		FROM tenants t LEFT JOIN wallets w ON w.tenant_id=t.id LEFT JOIN kams k ON k.id=t.kam_id
 		LEFT JOIN subscriptions s ON s.tenant_id=t.id AND s.status IN ('trialing','active','past_due')
 		LEFT JOIN package_versions v ON v.id=s.package_version_id LEFT JOIN packages p ON p.id=v.package_id
 		ORDER BY t.created_at DESC LIMIT 500`)
@@ -145,13 +146,14 @@ func (h *Handler) tenants(w http.ResponseWriter, r *http.Request) error {
 	}
 	type T struct {
 		ID, Slug, Name, Status, Mode, Package string
+		KAMID, KAM, Channel                   string
 		Balance                               int64
 		Created                               time.Time
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (map[string]any, error) {
 		var x T
-		err := r.Scan(&x.ID, &x.Slug, &x.Name, &x.Status, &x.Mode, &x.Package, &x.Balance, &x.Created)
-		return map[string]any{"id": x.ID, "slug": x.Slug, "name": x.Name, "status": x.Status, "billing_mode": x.Mode, "package": x.Package,
+		err := r.Scan(&x.ID, &x.Slug, &x.Name, &x.Status, &x.Mode, &x.Package, &x.Balance, &x.Created, &x.KAMID, &x.KAM, &x.Channel)
+		return map[string]any{"kam_id": x.KAMID, "kam": x.KAM, "acquisition_channel": x.Channel, "id": x.ID, "slug": x.Slug, "name": x.Name, "status": x.Status, "billing_mode": x.Mode, "package": x.Package,
 			"balance_minor": x.Balance, "created_at": x.Created}, err
 	})
 	if err != nil {

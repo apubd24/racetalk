@@ -120,6 +120,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /internal/v1/calls/authorize", h.guard(h.authorize))
 	mux.HandleFunc("POST /internal/v1/ai/converse", h.guard(h.converse))
 	mux.HandleFunc("GET /internal/v1/ai/sessions/{id}", h.guard(h.aiSession))
+	mux.HandleFunc("GET /internal/v1/dialplan/ainext", h.guard(h.aiNext))
 }
 
 func (h *Handler) guard(fn func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
@@ -462,6 +463,30 @@ func (h *Handler) aiSession(w http.ResponseWriter, r *http.Request) error {
 	}
 	httpx.JSON(w, 200, map[string]any{"tenant_id": tenantID, "agent": a})
 	return nil
+}
+
+// aiNext: what the dialplan does after the AI leg (AudioSocket) returns. The runtime stored the
+// decision on the session: "queue:<id>" for a hand-off, "hangup" when the agent ended the call.
+// If the AI leg failed (gateway or runtime down) the caller goes to the agent's hand-off queue,
+// so a broken AI never drops a customer.
+func (h *Handler) aiNext(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	var tenantID, slug, next, status string
+	var turns int
+	var handoff *string
+	err := h.D.DB.QueryRow(ctx, `SELECT s.tenant_id::text, t.slug, s.next_action, s.status, jsonb_array_length(s.turns), a.handoff_queue_id::text
+		FROM ai_call_sessions s JOIN tenants t ON t.id=s.tenant_id JOIN ai_agents a ON a.id=s.agent_id WHERE s.id::text=$1`,
+		r.URL.Query().Get("session")).Scan(&tenantID, &slug, &next, &status, &turns, &handoff)
+	if err != nil {
+		return say(w, "hangup")
+	}
+	if q, ok := strings.CutPrefix(next, "queue:"); ok {
+		return say(w, h.target(ctx, tenantID, slug, "queue", q, true)...)
+	}
+	if next == "" && (status == "failed" || turns <= 1) && handoff != nil {
+		return say(w, h.target(ctx, tenantID, slug, "queue", *handoff, true)...)
+	}
+	return say(w, "hangup")
 }
 
 // converse: one AI turn for the AI gateway (after STT; reply text goes to TTS).

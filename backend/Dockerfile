@@ -1,5 +1,5 @@
 # raceTalk API image: Go control plane + the static website and portal it can serve on one node.
-FROM golang:1.25 AS build
+FROM golang:1.26 AS build
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download

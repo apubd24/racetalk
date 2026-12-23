@@ -93,11 +93,56 @@ func CreateAgent(ctx context.Context, tx pgx.Tx, tenantID string, a NewAgent) (s
 	return id, err
 }
 
+// AddKnowledge stores a document and its retrieval chunks (RAG).
 func AddKnowledge(ctx context.Context, q db.Querier, tenantID string, agentID *string, title, source, content string) (string, error) {
 	var id string
 	err := q.QueryRow(ctx, `INSERT INTO ai_kb_documents(tenant_id,ai_agent_id,title,source,content) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
 		tenantID, agentID, title, source, content).Scan(&id)
-	return id, err
+	if err != nil {
+		return "", err
+	}
+	for i, c := range Chunk(content, 600) {
+		if _, err := q.Exec(ctx, `INSERT INTO ai_kb_chunks(document_id,tenant_id,ai_agent_id,idx,title,body) VALUES ($1,$2,$3,$4,$5,$6)`,
+			id, tenantID, agentID, i, title, c); err != nil {
+			return "", err
+		}
+	}
+	return id, nil
+}
+
+// Chunk splits text into pieces of at most max runes on paragraph, then sentence, boundaries.
+// Each chunk is retrieved on its own, so answers stay short and relevant on a phone call.
+func Chunk(text string, max int) []string {
+	var out []string
+	var cur []rune
+	flush := func() {
+		if t := strings.TrimSpace(string(cur)); t != "" {
+			out = append(out, t)
+		}
+		cur = cur[:0]
+	}
+	sentRe := regexp.MustCompile(`[^.!?।\n]+[.!?।]*\s*`)
+	for _, para := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n\n") {
+		for _, sent := range sentRe.FindAllString(para, -1) {
+			r := []rune(sent)
+			for len(r) > max { // a single very long sentence
+				flush()
+				out = append(out, strings.TrimSpace(string(r[:max])))
+				r = r[max:]
+			}
+			if len(cur)+len(r) > max {
+				flush()
+			}
+			cur = append(cur, r...)
+		}
+		if len(cur) > max/2 {
+			flush()
+		} else if len(cur) > 0 {
+			cur = append(cur, '\n')
+		}
+	}
+	flush()
+	return out
 }
 
 func load(ctx context.Context, q db.Querier, tenantID, id string) (*Agent, error) {
@@ -115,7 +160,7 @@ func load(ctx context.Context, q db.Querier, tenantID, id string) (*Agent, error
 
 // ---------------------------------------------------------------- knowledge retrieval
 
-var wordRe = regexp.MustCompile(`[\p{L}\p{N}]+`)
+var wordRe = regexp.MustCompile(`[\p{L}\p{M}\p{N}]+`)
 
 func words(s string) map[string]bool {
 	m := map[string]bool{}
@@ -127,8 +172,40 @@ func words(s string) map[string]bool {
 	return m
 }
 
-// Retrieve ranks KB documents by word overlap with the query (pgvector embeddings replace this in P4).
+// Retrieve returns the k knowledge chunks that best match the caller's words: PostgreSQL full-text
+// ranking (ts_rank_cd over the 'simple' configuration, which works for Bangla and English) on the
+// chunk index, falling back to word overlap over whole documents.
 func Retrieve(ctx context.Context, q db.Querier, tenantID, agentID, query string, k int) ([]string, error) {
+	var terms []string
+	for w := range words(query) {
+		terms = append(terms, w)
+	}
+	sort.Strings(terms)
+	if len(terms) > 0 {
+		rows, err := q.Query(ctx, `SELECT title, body FROM ai_kb_chunks, to_tsquery('simple', $3) query
+			WHERE tenant_id=$1 AND (ai_agent_id IS NULL OR ai_agent_id=$2) AND tsv @@ query
+			ORDER BY ts_rank_cd(tsv, query) DESC, idx LIMIT $4`, tenantID, agentID, strings.Join(terms, " | "), k)
+		if err != nil {
+			return nil, err
+		}
+		var out []string
+		for rows.Next() {
+			var t, b string
+			if err := rows.Scan(&t, &b); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out = append(out, t+": "+b)
+		}
+		rows.Close()
+		if len(out) > 0 {
+			return out, nil
+		}
+	}
+	return retrieveOverlap(ctx, q, tenantID, agentID, query, k)
+}
+
+func retrieveOverlap(ctx context.Context, q db.Querier, tenantID, agentID, query string, k int) ([]string, error) {
 	rows, err := q.Query(ctx, `SELECT title, content FROM ai_kb_documents WHERE tenant_id=$1 AND (ai_agent_id IS NULL OR ai_agent_id=$2)`, tenantID, agentID)
 	if err != nil {
 		return nil, err

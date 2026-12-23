@@ -13,18 +13,23 @@ import (
 
 	"github.com/apubd24/racetalk/backend/internal/account"
 	"github.com/apubd24/racetalk/backend/internal/ai"
+	"github.com/apubd24/racetalk/backend/internal/airuntime"
+	"github.com/apubd24/racetalk/backend/internal/analytics"
 	"github.com/apubd24/racetalk/backend/internal/app"
 	"github.com/apubd24/racetalk/backend/internal/auth"
 	"github.com/apubd24/racetalk/backend/internal/billing"
 	"github.com/apubd24/racetalk/backend/internal/callcontrol"
 	"github.com/apubd24/racetalk/backend/internal/catalogue"
+	"github.com/apubd24/racetalk/backend/internal/cluster"
 	"github.com/apubd24/racetalk/backend/internal/connect"
 	"github.com/apubd24/racetalk/backend/internal/events"
 	"github.com/apubd24/racetalk/backend/internal/httpx"
+	"github.com/apubd24/racetalk/backend/internal/kam"
 	"github.com/apubd24/racetalk/backend/internal/payments"
 	"github.com/apubd24/racetalk/backend/internal/pbx"
 	"github.com/apubd24/racetalk/backend/internal/provisioning"
 	"github.com/apubd24/racetalk/backend/internal/signup"
+	"github.com/apubd24/racetalk/backend/internal/storage"
 	"github.com/apubd24/racetalk/backend/internal/voiceblast"
 )
 
@@ -36,6 +41,9 @@ type Server struct {
 	Dialer      *voiceblast.Dialer
 	Relay       *events.Relay
 	Connect     *connect.Handler
+	Cluster     *cluster.Service
+	Storage     *storage.Service
+	Analytics   *analytics.Service
 }
 
 func New(d *app.Deps) *Server {
@@ -47,13 +55,22 @@ func New(d *app.Deps) *Server {
 		return httpx.Auth(authSvc, "super_admin", "platform_support")(h)
 	}
 
-	// media-layer drivers: ARI when configured, log drivers otherwise (no real calls)
-	var orig voiceblast.Originator = voiceblast.LogOriginator{}
-	var click connect.ClickDialer = connect.LogClickDialer{}
+	// media-layer drivers: the media node pool (Global Admin > Call distribution) picks the
+	// Asterisk node; before any node is registered, the single ARI from the environment is used,
+	// and without that, log drivers (no real calls).
+	token := os.Getenv("RT_INTERNAL_TOKEN")
+	s.Cluster = cluster.NewService(d, splitList(os.Getenv("RT_KAMAILIO_RPC_URLS")))
+	var fbOrig voiceblast.Originator = voiceblast.LogOriginator{}
+	var fbClick connect.ClickDialer = connect.LogClickDialer{}
 	if d.Cfg.ARIURL != "" {
 		ari := &callcontrol.ARI{BaseURL: d.Cfg.ARIURL, User: d.Cfg.ARIUser, Pass: d.Cfg.ARIPass, Trunk: "carrier", DB: d.DB}
-		orig, click = ari, ari
+		fbOrig, fbClick = ari, ari
 	}
+	pool := &cluster.Originator{S: s.Cluster, Trunk: "carrier", Fallback: fbOrig, FallbackClick: fbClick}
+	var orig voiceblast.Originator = pool
+	var click connect.ClickDialer = pool
+	s.Storage = storage.New(d)
+	s.Analytics = &analytics.Service{D: d}
 	var brain ai.Brain
 	if os.Getenv("AI_LLM_PROVIDER") == "anthropic" {
 		brain = ai.NewClaudeBrainFromEnv()
@@ -77,7 +94,12 @@ func New(d *app.Deps) *Server {
 	(&billing.Handler{D: d, Payments: s.Payments}).Routes(mux, wrap)
 	s.Connect.Routes(mux, wrap)
 	(&account.Handler{D: d, Kick: s.Provisioner.Kick}).Routes(mux, wrap, admin)
-	(&callcontrol.Handler{D: d, Token: os.Getenv("RT_INTERNAL_TOKEN"), Brain: brain}).Routes(mux)
+	(&callcontrol.Handler{D: d, Token: token, Brain: brain}).Routes(mux)
+	(&cluster.Handler{S: s.Cluster, Token: token}).Routes(mux, admin)
+	(&storage.Handler{S: s.Storage, Token: token}).Routes(mux, wrap, admin)
+	(&analytics.Handler{S: s.Analytics}).Routes(mux, admin)
+	(&airuntime.AdminHandler{D: d}).Routes(mux, wrap, admin)
+	(&kam.Handler{D: d}).Routes(mux, admin)
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
@@ -149,6 +171,8 @@ func (s *Server) RunWorkers(ctx context.Context) {
 		_, err := billing.SuspendOverdue(ctx, s.D.DB, 7)
 		return err
 	})
+	go s.Cluster.Run(ctx)
+	go s.Analytics.Run(ctx)
 	go every(ctx, 1*time.Minute, "signup-expiry", func(ctx context.Context) error { return signup.ExpireStale(ctx, s.D.DB) })
 }
 
@@ -165,4 +189,14 @@ func every(ctx context.Context, d time.Duration, name string, fn func(context.Co
 		case <-t.C:
 		}
 	}
+}
+
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
