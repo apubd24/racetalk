@@ -1,0 +1,19 @@
+# AI node (ai-01..02): AI Voice Agent Runtime (STT -> LLM + RAG + tools -> TTS, session state)
+# and the AI Media Gateway (AudioSocket from AI-pool Asterisk nodes, VAD, barge-in).
+# Both are stateless between calls; run them on 2+ nodes and list every runtime in
+# RT_AI_RUNTIME_URLS so a gateway can fail over.
+# Usage: docker compose -f ai-node.yml --env-file /etc/racetalk/racetalk.env up -d
+services:
+  ai-runtime:
+    image: ${RT_IMAGE:-racetalk:latest}
+    command: ["ai-runtime"]
+    env_file: /etc/racetalk/racetalk.env
+    network_mode: host          # :8090 (voice VLAN only)
+    restart: unless-stopped
+
+  ai-gateway:
+    image: ${RT_IMAGE:-racetalk:latest}
+    command: ["ai-gateway"]
+    env_file: /etc/racetalk/racetalk.env
+    network_mode: host          # :9092 AudioSocket, :9093 health/metrics (voice VLAN only)
+    restart: unless-stopped

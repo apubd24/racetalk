@@ -18,7 +18,13 @@ automatic provisioning and prepaid / postpaid / unlimited billing.
 | `mobile/` | Flutter app: QR phone setup, WebRTC softphone, owner wallet and tools |
 | `deploy/seed/` | Packages, minute packs, add-ons, rate plans and the starter kit (YAML) |
 | `deploy/asterisk/`, `deploy/kamailio/` | Media node and SIP edge configuration |
-| `deploy/nginx/`, `deploy/systemd/`, `docker-compose.yml` | Web tier and service setup |
+| `deploy/nginx/`, `deploy/systemd/`, `docker-compose.yml`, `deploy/compose/` | Web tier, services, per-role compose files |
+
+One binary, several roles: `racetalk api` (website, portal, API, workers), `racetalk ai-runtime`
+(AI Voice Agent Runtime), `racetalk ai-gateway` (AI Media Gateway, AudioSocket), `racetalk
+media-sync` (next to Asterisk: recordings and voicemail to your buckets), `seed`, `migrate`.
+Your GSLB fronts the web and SIP edges; there is no local load balancer. Buckets (RustFS, MinIO,
+SeaweedFS, AWS S3, GCS) and ClickHouse are connected in Global Admin.
 
 ## Run it locally
 
@@ -49,5 +55,7 @@ cd mobile && flutter analyze && flutter test
 ```
 
 The end-to-end tests create a throw-away database each run and cover: paid signup through the
-starter kit and rated calls, trial restrictions, provisioning rollback with refund event, and
-postpaid / unlimited rating.
+starter kit and rated calls, trial restrictions, provisioning rollback with refund event,
+postpaid / unlimited rating, call distribution across the 4 pools, external S3 storage with
+media-sync, ClickHouse export and reports, KAM assignment and sales report, and an AI call through
+the gateway and runtime (fake ARI, S3 and ClickHouse servers run inside the tests).

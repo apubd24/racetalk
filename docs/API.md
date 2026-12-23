@@ -111,8 +111,60 @@ if the timestamp is more than 5 minutes old.
 | GET | `/admin/v1/stats` |
 | GET | `/admin/v1/tenants` |
 | POST | `/admin/v1/tenants/{id}/status` |
+| GET | `/admin/v1/ai/runtime` |
+| PUT | `/admin/v1/ai/runtime` |
+| POST | `/admin/v1/ai/runtime/test` |
+| GET | `/admin/v1/ai/sessions` |
+| GET | `/admin/v1/analytics/reports/{report}` |
+| GET | `/admin/v1/clickhouse/connections` |
+| POST | `/admin/v1/clickhouse/connections` |
+| DELETE | `/admin/v1/clickhouse/connections/{id}` |
+| PATCH | `/admin/v1/clickhouse/connections/{id}` |
+| GET | `/admin/v1/clickhouse/connections/{id}/ddl` |
+| POST | `/admin/v1/clickhouse/connections/{id}/schema` |
+| POST | `/admin/v1/clickhouse/connections/{id}/test` |
+| GET | `/admin/v1/cluster/monitor` |
+| GET | `/admin/v1/cluster/nodes` |
+| POST | `/admin/v1/cluster/nodes` |
+| DELETE | `/admin/v1/cluster/nodes/{id}` |
+| PATCH | `/admin/v1/cluster/nodes/{id}` |
+| POST | `/admin/v1/cluster/nodes/{id}/check` |
+| POST | `/admin/v1/cluster/nodes/{id}/state` |
+| GET | `/admin/v1/cluster/policies` |
+| PUT | `/admin/v1/cluster/policies/{pool}` |
+| GET | `/admin/v1/cluster/simulate` |
+| GET | `/admin/v1/kams` |
+| POST | `/admin/v1/kams` |
+| PATCH | `/admin/v1/kams/{id}` |
+| GET | `/admin/v1/reports/kam-sales` |
+| GET | `/admin/v1/reports/kam-sales/{id}/customers` |
+| GET | `/admin/v1/storage/assignments` |
+| PUT | `/admin/v1/storage/assignments/{purpose}` |
+| GET | `/admin/v1/storage/connections` |
+| POST | `/admin/v1/storage/connections` |
+| DELETE | `/admin/v1/storage/connections/{id}` |
+| PATCH | `/admin/v1/storage/connections/{id}` |
+| POST | `/admin/v1/storage/connections/{id}/test` |
+| POST | `/admin/v1/tenants/{id}/kam` |
 
-## Internal (Asterisk and AI gateway only; X-Internal-Token; blocked at nginx)
+Call distribution, storage, ClickHouse, AI runtime and KAM endpoints need the `super_admin` role
+(read-only monitor also `platform_support`). Secrets (ARI passwords, bucket keys, ClickHouse
+passwords, speech/LLM keys) are write-only: stored encrypted, never returned.
+
+### Customer endpoints for media and AI
+
+| Method | Path |
+|---|---|
+| GET | `/api/v1/ai/messages` |
+| GET | `/api/v1/ai/sessions` |
+| GET | `/api/v1/ai/sessions/{id}` |
+| POST | `/api/v1/branding/logo` |
+| GET | `/api/v1/recordings/{cdr}/url` |
+| GET | `/api/v1/voicemail` |
+| GET | `/api/v1/voicemail/{id}/url` |
+| GET | `/public/v1/logos/{tenant}` |
+
+## Internal (Kamailio, Asterisk, AI gateway and media-sync only; X-Internal-Token; blocked at nginx)
 
 | Method | Path |
 |---|---|
@@ -125,5 +177,13 @@ if the timestamp is more than 5 minutes old.
 | GET | `/internal/v1/dialplan/ivr` |
 | GET | `/internal/v1/dialplan/outbound` |
 | GET | `/internal/v1/dialplan/tenant` |
+| GET | `/internal/v1/dialplan/ainext` |
+| GET | `/internal/v1/dialplan/record` |
+| GET | `/internal/v1/route/select` |
+| POST | `/internal/v1/storage/uploads` |
+| POST | `/internal/v1/storage/uploads/{id}/done` |
+
+AI Voice Agent Runtime (`racetalk ai-runtime`, own port, voice VLAN only): `POST /v1/sessions/{id}/start`,
+`POST /v1/sessions/{id}/turn` (WAV in, reply WAV + text out), `POST /v1/sessions/{id}/end`, `GET /healthz`.
 
 Local development only (`RT_ENV=local`): `GET /dev/v1/inbox` shows captured SMS and emails; the `mock` payment pages exist only outside production.

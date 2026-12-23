@@ -1,0 +1,11 @@
+# App node (app-01..03): the Go API, which also serves the website and portal and runs the
+# background workers (provisioning, billing, call distribution health checks, ClickHouse export).
+# The GSLB health-checks http://<node>:8080/healthz and sends traffic straight to each node.
+# Usage: docker compose -f app-node.yml --env-file /etc/racetalk/racetalk.env up -d
+services:
+  api:
+    image: ${RT_IMAGE:-racetalk:latest}
+    command: ["api"]
+    env_file: /etc/racetalk/racetalk.env
+    network_mode: host          # listens on :8080; nginx on the same host terminates TLS
+    restart: unless-stopped

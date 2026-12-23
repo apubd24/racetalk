@@ -34,7 +34,7 @@ repository. Status:
 |---|---|
 | Package catalogue from YAML, versioned (customers keep the version they bought) | Built |
 | 9 packages: Free Trial, PBX Starter, PBX Business, PBX Unlimited, Call Center Pro (per seat, postpaid), VoiceBlast PAYG, AI Agents, Unified Suite, Enterprise (contact sales) | Built (prices illustrative) |
-| Billing modes: **prepaid** wallet, **postpaid** invoice with credit limit, **unlimited** BD calling with fair use | Built |
+| Customer type = billing mode: **prepaid** wallet, **postpaid** invoice with credit limit, **unlimited** BD calling with fair use (shown per customer in Global Admin) | Built |
 | Voice and AI **minute packs** (500 / 1,000 / 5,000 / 20,000 BD minutes; 100 / 500 / 2,000 AI minutes) | Built |
 | Add-ons: extra extension, agent seat, number, premium number, recording storage, AI agent | Built (catalogue) |
 | Immutable ledger, idempotent postings, rating by longest prefix, per-plan increments | Built |
@@ -90,11 +90,15 @@ repository. Status:
 | Feature | Status |
 |---|---|
 | Agents with template, persona, languages (bn/en), instructions, tools, hand-off queue | Built |
-| Knowledge base (text documents) with retrieval | Built (word overlap; pgvector later) |
+| Knowledge base (RAG): documents split into chunks, PostgreSQL full-text search (Bangla + English), word-overlap fallback | Built (vector search later) |
 | Claude as the brain (official Go SDK, strict tools: transfer, take message, end call), offline rules brain as fallback | Built |
 | Simulator in the portal (chat) | Built |
 | Publish gate (needs AI entitlement), per-call AI sessions, AudioSocket hand-off in dialplan | Built |
-| AI gateway service (Bangla STT/TTS streaming between Asterisk and the brain) | Next (R2, vendor choice pending) |
+| **AI Media Gateway** (`racetalk ai-gateway`): AudioSocket from AI-pool Asterisk nodes, energy VAD with adaptive noise floor, **barge-in** (caller interrupts the agent), paced playback, max call time, fail-over between runtimes, /metrics | Built (tested with recorded audio) |
+| **AI Voice Agent Runtime** (`racetalk ai-runtime`): session management (start/turn/end, idle sweep, transcript, latency per stage), STT → LLM + RAG + **tool calling** (business hours, FAQ lookup, take message, transfer to queue, end call) → TTS | Built |
+| Speech providers: Google STT/TTS (bn-BD / en-US), your own HTTP speech server, offline test providers; chosen and keyed in Global Admin > AI runtime (keys encrypted) | Built (Bangla vendor choice pending) |
+| After the AI: hand-off to the agent's queue or hang up, decided by the API (`ainext`) | Built |
+| AI sessions and messages taken, in the portal and Global Admin | Built |
 | Post-call summary, sentiment, AI outbound campaigns | Later (P4) |
 
 ## 7. CRM, API and webhooks
@@ -122,7 +126,9 @@ repository. Status:
 | Feature | Status |
 |---|---|
 | Portal: dashboard + onboarding checklist, extensions, numbers & IVR, call logs, agents & queues, VoiceBlast, AI agents (with simulator), billing & minutes, users, API & integrations | Built |
-| Super Admin: platform KPIs, signup funnel, tenants (suspend/activate, open as tenant), signups (approve KYC, retry provisioning) | Built |
+| Global Admin (Super Admin): platform KPIs, signup funnel, customers with type and KAM (suspend/activate, open as customer), signups (approve KYC, retry provisioning) | Built |
+| **KAM**: key account managers by team (Sales, Digital Marketing, Partner, Enterprise); website self-registrations go under the **Digital Marketing** KAM automatically; reassign a customer to a KAM | Built |
+| **Sales report by KAM**: new customers, active, revenue (payments), top-ups, per-KAM customer list, date range, CSV export | Built |
 | RBAC roles: super_admin, platform_support, reseller, tenant_admin, supervisor, agent, pbx_user, billing, developer | Built |
 | MFA for admins, SSO, IP allowlist, reseller console | Later |
 
@@ -140,7 +146,16 @@ repository. Status:
 | Feature | Status |
 |---|---|
 | Go control plane (stdlib HTTP, pgx), PostgreSQL migrations with advisory lock | Built |
-| Kamailio SIP edge: TLS/WSS/UDP, flood bans, NAT, Path, dispatcher, rtpengine | Built (config check passes) |
+| Kamailio SIP edge: TLS/WSS/UDP, flood bans, NAT, Path, rtpengine; asks the platform which node to use, dispatcher as fallback | Built (config check passes, node-list parsing tested) |
+| **4 separate Asterisk pools**: CloudPBX, Call Center, VoiceBlast, AI; every node active | Built |
+| **Call distribution per pool**: round-robin, least loaded, weighted, priority/failover; sticky per customer; high-water mark; retries on 500/503/408 | Built |
+| Global Admin > Call distribution: add/edit/drain/disable nodes, policy per pool, live monitor (channels, load, health, calls routed), simulate | Built |
+| Node health checks every 5 s (ARI or SIP OPTIONS), mark down after 2 failures, metrics kept 48 h | Built |
+| VoiceBlast and click-to-call originate on the VoiceBlast / CloudPBX pool by the same policy | Built |
+| **External storage**: your RustFS, MinIO, SeaweedFS, AWS S3 and GCS buckets connected in Global Admin (test write/read/delete); bucket per purpose (recordings, voicemail, logos, images, files, TTS cache, exports), per-customer override | Built |
+| Recordings and voicemail uploaded from Asterisk by `racetalk media-sync`, played from the portal through short-lived links (audited); customer logo upload | Built |
+| **External ClickHouse**: connect your cluster in Global Admin (replicas with fail-over, cluster name), create tables ON CLUSTER, export CDRs, AI sessions and node metrics every 30 s; reports read from ClickHouse with PostgreSQL fallback | Built |
 | Asterisk media nodes: realtime ODBC, single dialplan driven by the API | Built (tested on Asterisk 20) |
-| Docker image, Docker Compose (DB, API, Mailpit), nginx (3 hosts, /internal blocked), systemd, GitHub Actions CI | Built |
+| Docker image, Docker Compose (DB, API, AI runtime, AI gateway, Mailpit), per-role compose files (app, AI, media-sync), nginx (3 hosts, /internal blocked), systemd, GitHub Actions CI | Built |
+| No local load balancer: your GSLB sends web/API traffic to app nodes and SIP to Kamailio edges | By design |
 | HA data tier, observability stack, second site, 10k concurrent calls | Later (P1, P5) |

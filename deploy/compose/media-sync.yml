@@ -1,0 +1,14 @@
+# Runs next to Asterisk on every media node. Uploads call recordings and voicemail from the local
+# spool to the customer's storage bucket (RustFS, MinIO, SeaweedFS, AWS S3 or GCS, connected in
+# Global Admin) through presigned URLs, then removes the local copy.
+# Usage: docker compose -f media-sync.yml --env-file /etc/racetalk/media-sync.env up -d
+services:
+  media-sync:
+    image: ${RT_IMAGE:-racetalk:latest}
+    command: ["media-sync"]
+    env_file: /etc/racetalk/media-sync.env   # RT_API_URL, RT_INTERNAL_TOKEN, RT_REC_DIR, RT_VM_DIR
+    user: "0:0"                              # needs to delete files Asterisk wrote
+    volumes:
+      - /var/spool/asterisk/racetalk/recordings:/var/spool/asterisk/racetalk/recordings
+      - /var/spool/asterisk/voicemail:/var/spool/asterisk/voicemail
+    restart: unless-stopped

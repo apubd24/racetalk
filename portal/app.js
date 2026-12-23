@@ -92,7 +92,8 @@
     ["AI", [["ai", "🤖", "AI agents"]]],
     ["Account", [["billing", "💳", "Billing & minutes"], ["users", "👥", "Users"], ["developers", "🧩", "API & integrations"]]],
   ];
-  const ADMIN_NAV = [["Super Admin", [["admin", "📊", "Overview"], ["admin-tenants", "🏢", "Tenants"], ["admin-signups", "📝", "Signups"]]]];
+  const ADMIN_NAV = [["Global Admin", [["admin", "📊", "Overview"], ["admin-tenants", "🏢", "Customers"], ["admin-signups", "📝", "Signups"], ["admin-kam", "🤝", "KAM & sales"]]],
+    ["Platform", [["admin-cluster", "🖧", "Call distribution"], ["admin-ai", "🤖", "AI runtime"], ["admin-storage", "🗄", "Storage buckets"], ["admin-clickhouse", "📈", "ClickHouse & reports"]]]];
 
   function shell(route, inner) {
     const isAdmin = me && (me.role === "super_admin" || me.role === "platform_support");
@@ -415,12 +416,19 @@
   };
   pages["admin-tenants"] = async () => {
     const { tenants } = await GET("/admin/v1/tenants");
-    main().innerHTML = `<h1>Tenants</h1><div class="tbl"><table class="t"><thead><tr><th>Company</th><th>Package</th><th>Billing</th><th>Status</th><th class="num">Balance</th><th>Created</th><th></th></tr></thead><tbody>
-      ${tenants.map(t => `<tr><td><b>${esc(t.name)}</b><div class="small muted mono">${esc(t.slug)}</div></td><td>${esc(t.package || "–")}</td><td>${esc(t.billing_mode)}</td><td>${pill(t.status, STATUS)}</td>
-        <td class="num">${money(t.balance_minor)}</td><td>${d(t.created_at)}</td><td><div class="acts"><button class="btn btn-ghost btn-sm" data-open="${t.id}">Open</button>
+    main().innerHTML = `<h1>Customers</h1><p class="lead">Every customer with its type (prepaid, postpaid, unlimited) and key account manager.</p><div class="tbl"><table class="t"><thead><tr><th>Company</th><th>Package</th><th>Customer type</th><th>KAM</th><th>Status</th><th class="num">Balance</th><th>Created</th><th></th></tr></thead><tbody>
+      ${tenants.map(t => `<tr><td><b>${esc(t.name)}</b><div class="small muted mono">${esc(t.slug)}</div></td><td>${esc(t.package || "–")}</td><td>${esc(t.billing_mode)}</td>
+        <td>${esc(t.kam || "–")}<div class="small muted">${esc(t.acquisition_channel || "")}</div></td><td>${pill(t.status, STATUS)}</td>
+        <td class="num">${money(t.balance_minor)}</td><td>${d(t.created_at)}</td><td><div class="acts"><button class="btn btn-ghost btn-sm" data-open="${t.id}">Open</button><button class="btn btn-ghost btn-sm" data-kam="${t.id}" data-cur="${t.kam_id || ""}">KAM</button>
         ${t.status === "suspended" || t.status === "restricted" ? `<button class="btn btn-ghost btn-sm" data-ts="active" data-id="${t.id}">Activate</button>` : `<button class="btn btn-ghost btn-sm" data-ts="suspended" data-id="${t.id}">Suspend</button>`}</div></td></tr>`).join("")}</tbody></table></div>`;
     main().querySelectorAll("[data-ts]").forEach(b => b.onclick = () => modal(b.dataset.ts === "active" ? "Activate tenant" : "Suspend tenant", [{ name: "reason", label: "Reason (kept in the audit log)", required: true }],
       v => POST(`/admin/v1/tenants/${b.dataset.id}/status`, { status: b.dataset.ts, reason: v.reason }).then(() => { toast("Status changed"); route(); })));
+    main().querySelectorAll("[data-kam]").forEach(b => b.onclick = async () => {
+      const { kams } = await GET("/admin/v1/kams");
+      modal("Assign KAM", [{ name: "kam_id", label: "Key account manager", type: "select", value: b.dataset.cur, options: kams.filter(k => k.active).map(k => [k.id, k.name + " (" + k.team.replace("_", " ") + ")"]) },
+        { name: "acquisition_channel", label: "Acquisition channel", type: "select", value: "", options: [["", "Keep as is"], ["website", "Website"], ["sales", "Sales"], ["partner", "Partner"], ["migration", "Migration"]] }],
+        v => POST(`/admin/v1/tenants/${b.dataset.kam}/kam`, v).then(() => { toast("KAM assigned"); route(); }));
+    });
     main().querySelectorAll("[data-open]").forEach(b => b.onclick = async () => { tenantOverride = b.dataset.open; sessionStorage.setItem("rt_tenant", tenantOverride); await loadMe(); location.hash = "#/dashboard"; });
   };
   pages["admin-signups"] = async () => {
@@ -431,6 +439,242 @@
         <td><div class="acts">${s.status === "kyc_pending" ? `<button class="btn btn-primary btn-sm" data-ap="${s.id}">Approve</button>` : ""}${s.status === "provisioning_failed" ? `<button class="btn btn-ghost btn-sm" data-rt="${s.id}">Retry</button>` : ""}</div></td></tr>`).join("")}</tbody></table></div>`;
     main().querySelectorAll("[data-ap]").forEach(b => b.onclick = () => act(() => POST(`/admin/v1/signups/${b.dataset.ap}/approve`), "Approved; provisioning started").then(route));
     main().querySelectorAll("[data-rt]").forEach(b => b.onclick = () => act(() => POST(`/admin/v1/signups/${b.dataset.rt}/retry`), "Provisioning restarted").then(route));
+  };
+
+  // ---------- Global Admin: platform pages
+  const POOL_NAME = { pbx: "CloudPBX", callcenter: "Call Center", voiceblast: "VoiceBlast", ai: "AI voice agent" };
+  const ALG_NAME = { round_robin: "Round-robin", least_loaded: "Least loaded", weighted: "Weighted", priority_failover: "Priority / failover" };
+  const poolOpts = Object.entries(POOL_NAME);
+  let refreshTimer = null;
+  function autoRefresh(page, ms) {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => { if ((location.hash.replace(/^#\/?/, "") || "") === page && !dlg.open) route(); }, ms);
+  }
+  function spark(series, max) {
+    if (!series || series.length < 2) return `<span class="small muted">collecting…</span>`;
+    const w = 120, h = 26, m = Math.max(max || 1, 1);
+    const pts = series.map((p, i) => `${(i / (series.length - 1) * w).toFixed(1)},${(h - (p.channels / m) * h).toFixed(1)}`).join(" ");
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-label="channels, last hour"><polyline fill="none" stroke="var(--brand)" stroke-width="1.5" points="${pts}"/></svg>`;
+  }
+  async function download(path, name) {
+    const text = await api("GET", path);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; a.click();
+  }
+
+  pages["admin-cluster"] = async () => {
+    const [m, p] = await Promise.all([GET("/admin/v1/cluster/monitor"), GET("/admin/v1/cluster/policies")]);
+    const pol = Object.fromEntries(p.policies.map(x => [x.pool, x]));
+    main().innerHTML = `<div class="bar"><div><h1>Call distribution</h1><p class="lead" style="margin:0">Four separate Asterisk pools. Every healthy node in a pool is active; the policy decides the order nodes are tried for each new call, and the next node is the failover target. Live data refreshes every 5 seconds.</p></div>
+      <div class="acts"><button class="btn btn-ghost" id="sim">Simulate</button><button class="btn btn-primary" id="add">Add node</button></div></div>
+      <div class="kpis">${m.pools.map(x => `<div class="kpi"><div class="l">${esc(POOL_NAME[x.pool])}</div><div class="v">${x.eligible}/${x.nodes}</div>
+        <div class="l">nodes taking calls · ${esc(ALG_NAME[x.algorithm] || x.algorithm)}</div>
+        <div class="meter"><i style="width:${x.capacity ? Math.min(100, Math.round(100 * x.channels / x.capacity)) : 0}%"></i></div>
+        <div class="l">${x.channels} / ${x.capacity} channels</div></div>`).join("")}</div>
+      <div class="card"><h2>Distribution policy per pool</h2><div class="tbl"><table class="t"><thead><tr><th>Pool</th><th>Algorithm</th><th>Sticky tenant</th><th class="num">Full at</th><th class="num">Resume at</th><th class="num">Tries</th><th>Failover on</th><th>Overflow pool</th><th></th></tr></thead><tbody>
+        ${p.policies.map(x => `<tr><td><b>${esc(POOL_NAME[x.pool])}</b></td><td>${esc(ALG_NAME[x.algorithm])}</td><td>${x.sticky_tenant ? "Yes" : "No"}</td><td class="num">${x.high_water_pct}%</td><td class="num">${x.resume_pct}%</td>
+          <td class="num">${x.max_attempts}</td><td class="mono">${esc(x.failover_codes)}</td><td>${x.fallback_pool ? esc(POOL_NAME[x.fallback_pool]) : "None (separate)"}</td>
+          <td><button class="btn btn-ghost btn-sm" data-pol="${x.pool}">Edit</button></td></tr>`).join("")}</tbody></table></div></div>
+      <div class="card"><h2>Media nodes</h2>${m.nodes.length ? `<div class="tbl"><table class="t"><thead><tr><th>Node</th><th>Pool</th><th>Health</th><th>Load</th><th>Last hour</th><th class="num">Weight</th><th class="num">Priority</th><th>State</th><th class="num">Routed</th><th></th></tr></thead><tbody>
+        ${m.nodes.map(n => `<tr><td><b>${esc(n.name)}</b><div class="small muted mono">${esc(n.sip_uri)}</div><div class="small muted">${esc(n.site)}${n.asterisk_version ? " · Asterisk " + esc(n.asterisk_version) : ""}</div></td>
+          <td>${n.pools.map(x => esc(POOL_NAME[x])).join(", ")}</td>
+          <td>${n.state === "disabled" ? pill("not monitored", {}) : n.healthy ? pill("healthy", { healthy: "ok" }) : pill("down", { down: "bad" })}<div class="small muted">${esc(n.health_reason)}</div><div class="small muted">checked ${dt(n.last_check_at)}</div></td>
+          <td style="min-width:130px">${n.active_channels} / ${n.max_channels}${n.full ? ` ${pill("full", { full: "warn" })}` : ""}<div class="meter"><i style="width:${Math.min(100, Math.round(n.load_pct))}%"></i></div></td>
+          <td>${spark(m.series[n.id], n.max_channels)}</td><td class="num">${n.weight}</td><td class="num">${n.priority}</td><td>${pill(n.state, { active: "ok", draining: "warn", disabled: "bad" })}</td><td class="num">${(n.routed_total || 0).toLocaleString()}</td>
+          <td><div class="acts"><button class="btn btn-ghost btn-sm" data-edit="${n.id}">Edit</button><button class="btn btn-ghost btn-sm" data-chk="${n.id}">Check</button>
+            ${n.state === "active" ? `<button class="btn btn-ghost btn-sm" data-st="draining" data-id="${n.id}">Drain</button>` : `<button class="btn btn-ghost btn-sm" data-st="active" data-id="${n.id}">Activate</button>`}
+            ${n.state !== "disabled" ? `<button class="btn btn-ghost btn-sm" data-st="disabled" data-id="${n.id}">Disable</button>` : `<button class="btn btn-ghost btn-sm" data-del="${n.id}">Delete</button>`}</div></td></tr>`).join("")}</tbody></table></div>`
+        : `<div class="empty">No media nodes yet. Add each Asterisk server with its private SIP address and ARI login, and choose its pool.</div>`}</div>`;
+    const nodeForm = n => [
+      { name: "name", label: "Name", value: n.name || "", required: true, placeholder: "ast-pbx-01" },
+      { name: "pool", label: "Pool", type: "select", value: (n.pools || ["pbx"])[0], options: poolOpts },
+      { name: "sip_uri", label: "SIP address (private VLAN)", value: n.sip_uri || "", required: true, placeholder: "sip:10.20.0.21:5060" },
+      { name: "ari_url", label: "ARI URL", value: n.ari_url || "", placeholder: "http://10.20.0.21:8088", hint: "Used for health, live channel count and for originating VoiceBlast / click-to-call. Without ARI the node is checked with SIP OPTIONS only." },
+      { name: "ari_user", label: "ARI user", value: n.ari_user || "" },
+      { name: "ari_password", label: "ARI password", type: "password", value: "", hint: n.ari_secret_set ? "Saved. Leave empty to keep it." : "Stored encrypted." },
+      { name: "weight", label: "Weight (1-1000)", type: "number", value: n.weight || 100 },
+      { name: "priority", label: "Priority (1 = first choice)", type: "number", value: n.priority || 1 },
+      { name: "max_channels", label: "Max channels", type: "number", value: n.max_channels || 500 },
+      { name: "site", label: "Site", value: n.site || "dc1" }];
+    const nodeBody = v => { const b = { name: v.name, pools: [v.pool], sip_uri: v.sip_uri, ari_url: v.ari_url, ari_user: v.ari_user, weight: +v.weight, priority: +v.priority, max_channels: +v.max_channels, site: v.site };
+      if (v.ari_password) b.ari_password = v.ari_password; return b; };
+    main().querySelector("#add").onclick = () => modal("Add media node", nodeForm({}), v => POST("/admin/v1/cluster/nodes", nodeBody(v)).then(() => { toast("Node added; first health check within 5 seconds"); route(); }));
+    main().querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { const n = m.nodes.find(x => x.id === b.dataset.edit);
+      modal("Edit " + n.name, nodeForm(n), v => PATCH("/admin/v1/cluster/nodes/" + n.id, nodeBody(v)).then(() => { toast("Saved"); route(); })); });
+    main().querySelectorAll("[data-chk]").forEach(b => b.onclick = () => act(() => POST(`/admin/v1/cluster/nodes/${b.dataset.chk}/check`)).then(r => { toast(r.ok ? `Healthy · ${r.channels} channels · ${r.latency_ms} ms` : r.reason, !r.ok); route(); }));
+    main().querySelectorAll("[data-st]").forEach(b => b.onclick = () => act(() => POST(`/admin/v1/cluster/nodes/${b.dataset.id}/state`, { state: b.dataset.st }),
+      { draining: "Draining: no new calls, current calls finish", active: "Node takes calls", disabled: "Node disabled" }[b.dataset.st]).then(route));
+    main().querySelectorAll("[data-del]").forEach(b => b.onclick = () => act(() => DEL("/admin/v1/cluster/nodes/" + b.dataset.del), "Deleted").then(route));
+    main().querySelectorAll("[data-pol]").forEach(b => b.onclick = () => { const x = pol[b.dataset.pol];
+      modal("Policy: " + POOL_NAME[x.pool], [
+        { name: "algorithm", label: "Algorithm", type: "select", value: x.algorithm, options: Object.entries(ALG_NAME) },
+        { name: "sticky_tenant", type: "checkbox", value: x.sticky_tenant, text: "Keep each customer on the same node while it is healthy" },
+        { name: "high_water_pct", label: "Node is full at (% of max channels)", type: "number", value: x.high_water_pct },
+        { name: "resume_pct", label: "Full node takes calls again below (%)", type: "number", value: x.resume_pct },
+        { name: "max_attempts", label: "Nodes to try per call", type: "number", value: x.max_attempts },
+        { name: "failover_codes", label: "Try the next node on these SIP replies", value: x.failover_codes },
+        { name: "fallback_pool", label: "Overflow pool when this pool has no free node", type: "select", value: x.fallback_pool || "", options: [["", "None (keep pools separate)"], ...poolOpts.filter(o => o[0] !== x.pool)] }],
+        v => PUT("/admin/v1/cluster/policies/" + x.pool, { ...v, high_water_pct: +v.high_water_pct, resume_pct: +v.resume_pct, max_attempts: +v.max_attempts, fallback_pool: v.fallback_pool || null })
+          .then(() => { toast("Policy saved; Kamailio uses it on the next call"); route(); }),
+        { intro: "Round-robin: nodes take turns. Least loaded: lowest channel use first. Weighted: share by weight. Priority / failover: lowest priority number first (shared by weight); higher numbers are standby." });
+    });
+    main().querySelector("#sim").onclick = () => modal("Simulate distribution", [{ name: "pool", label: "Pool", type: "select", value: "pbx", options: poolOpts }, { name: "calls", label: "Calls", type: "number", value: 40 }],
+      async v => { const r = await GET(`/admin/v1/cluster/simulate?pool=${v.pool}&calls=${+v.calls}&spread=1`);
+        setTimeout(() => info("Next " + v.calls + " calls (" + (ALG_NAME[r.algorithm] || "") + ")", Object.keys(r.counts).length
+          ? `<table class="t">${Object.entries(r.counts).map(([k, c]) => `<tr><td>${esc(k)}</td><td class="num">${c}</td></tr>`).join("")}</table><p class="small muted mono">${esc(r.sequence.join(" → "))}</p>`
+          : `<p>No healthy node with free capacity in this pool.</p>`), 50); }, { ok: "Run" });
+    autoRefresh("admin-cluster", 5000);
+  };
+
+  pages["admin-storage"] = async () => {
+    const [c, a, t] = await Promise.all([GET("/admin/v1/storage/connections"), GET("/admin/v1/storage/assignments"), GET("/admin/v1/tenants")]);
+    const PROV = { rustfs: "RustFS", minio: "MinIO", seaweedfs: "SeaweedFS (S3)", aws_s3: "AWS S3", gcs: "Google Cloud Storage", s3_compatible: "Other S3-compatible" };
+    const PURP = { recordings: "Call recordings", voicemail: "Voicemail", logos: "Logos", images: "Images", files: "Other files", tts_cache: "TTS audio cache", exports: "Exports" };
+    const ok = c.connections.filter(x => x.status === "ok");
+    const def = Object.fromEntries(a.assignments.filter(x => !x.tenant_id).map(x => [x.purpose, x]));
+    const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB";
+    main().innerHTML = `<div class="bar"><div><h1>Storage buckets</h1><p class="lead" style="margin:0">Your own S3 buckets keep recordings, voicemail, logos, images and other files. Media nodes upload with short-lived links and never hold bucket keys.</p></div><button class="btn btn-primary" id="add">Connect bucket</button></div>
+      <div class="card"><h2>Connections</h2>${c.connections.length ? `<div class="tbl"><table class="t"><thead><tr><th>Name</th><th>Provider</th><th>Endpoint / bucket</th><th>Status</th><th class="num">Files</th><th></th></tr></thead><tbody>
+        ${c.connections.map(x => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(PROV[x.provider])}</td><td class="mono">${x.use_ssl ? "https" : "http"}://${esc(x.endpoint)}<br>${esc(x.bucket)}${x.prefix ? "/" + esc(x.prefix) : ""}</td>
+          <td>${pill(x.status, { ok: "ok", error: "bad", untested: "warn" })}${x.last_error ? `<div class="small" style="color:var(--bad)">${esc(x.last_error)}</div>` : ""}<div class="small muted">${dt(x.last_test_at)}</div></td>
+          <td class="num">${x.objects.toLocaleString()}<div class="small muted">${size(x.bytes)}</div></td>
+          <td><div class="acts"><button class="btn btn-ghost btn-sm" data-test="${x.id}">Test</button><button class="btn btn-ghost btn-sm" data-edit="${x.id}">Edit</button><button class="btn btn-ghost btn-sm" data-del="${x.id}">Remove</button></div></td></tr>`).join("")}</tbody></table></div>`
+        : `<div class="empty">No bucket connected yet. Until one is assigned, recordings and voicemail stay on the media nodes.</div>`}</div>
+      <div class="card"><h2>Where each kind of file goes</h2><div class="tbl"><table class="t"><thead><tr><th>Files</th><th>Bucket (platform default)</th></tr></thead><tbody>
+        ${a.purposes.map(pu => `<tr><td><b>${esc(PURP[pu])}</b></td><td><select data-asg="${pu}" style="max-width:340px"><option value="">Not assigned</option>${ok.map(x => `<option value="${x.id}" ${def[pu] && def[pu].connection_id === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></td></tr>`).join("")}
+      </tbody></table></div>
+      <h2 style="margin-top:18px">Per-customer buckets</h2>${a.assignments.filter(x => x.tenant_id).length ? `<table class="t">${a.assignments.filter(x => x.tenant_id).map(x => `<tr><td>${esc(x.tenant_name)}</td><td>${esc(PURP[x.purpose])}</td><td>${esc(x.connection)}</td>
+        <td><button class="btn btn-ghost btn-sm" data-unset="${x.purpose}" data-t="${x.tenant_id}">Remove</button></td></tr>`).join("")}</table>` : `<p class="small muted">None. A customer can be given its own bucket (for example for data residency).</p>`}
+      <button class="btn btn-ghost btn-sm" id="ovr">Add customer bucket</button></div>`;
+    const form = x => [
+      { name: "name", label: "Name", value: x.name || "", required: true, placeholder: "rustfs-dc1" },
+      ...(x.id ? [] : [{ name: "provider", label: "Provider", type: "select", value: "rustfs", options: Object.entries(PROV) }]),
+      { name: "endpoint", label: "Endpoint", value: x.endpoint ? (x.use_ssl ? "https://" : "http://") + x.endpoint : "", placeholder: "https://s3.dc1.example.com:9000", hint: "AWS S3 and Google Cloud Storage can stay empty. For GCS use HMAC keys (Cloud Storage > Settings > Interoperability)." },
+      { name: "region", label: "Region", value: x.region || "", placeholder: "us-east-1 (AWS: ap-southeast-1)" },
+      { name: "bucket", label: "Bucket", value: x.bucket || "", required: !x.id },
+      { name: "prefix", label: "Folder prefix (optional)", value: x.prefix || "", placeholder: "racetalk" },
+      { name: "access_key", label: "Access key", value: x.access_key || "", required: !x.id },
+      { name: "secret_key", label: "Secret key", type: "password", value: "", required: !x.id, hint: x.id ? "Leave empty to keep the saved key." : "Stored encrypted; never shown again." },
+      { name: "path_style", type: "checkbox", value: x.id ? x.path_style : true, text: "Path-style URLs (RustFS, MinIO and SeaweedFS need this)" }];
+    const clean = v => { const b = {}; Object.entries(v).forEach(([k, val]) => { if (val !== "" || k === "prefix") b[k] = val; }); return b; };
+    main().querySelector("#add").onclick = () => modal("Connect bucket", form({}), v => POST("/admin/v1/storage/connections", clean(v)).then(r => { toast(r.ok ? "Connected and tested" : "Saved, but the test failed: " + r.error, !r.ok); route(); }),
+      { intro: "raceTalk writes, reads and deletes a small test file to check the keys and bucket." });
+    main().querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { const x = c.connections.find(y => y.id === b.dataset.edit);
+      modal("Edit " + x.name, form(x), v => PATCH("/admin/v1/storage/connections/" + x.id, clean(v)).then(() => POST(`/admin/v1/storage/connections/${x.id}/test`)).then(r => { toast(r.ok ? "Saved and tested" : "Saved; test failed: " + r.error, !r.ok); route(); })); });
+    main().querySelectorAll("[data-test]").forEach(b => b.onclick = () => act(() => POST(`/admin/v1/storage/connections/${b.dataset.test}/test`)).then(r => { toast(r.ok ? "Connection works" : r.error, !r.ok); route(); }));
+    main().querySelectorAll("[data-del]").forEach(b => b.onclick = () => act(() => DEL("/admin/v1/storage/connections/" + b.dataset.del), "Removed").then(route));
+    main().querySelectorAll("[data-asg]").forEach(s => s.onchange = () => act(() => PUT("/admin/v1/storage/assignments/" + s.dataset.asg, { connection_id: s.value }), "Saved; new files go there").then(route));
+    main().querySelectorAll("[data-unset]").forEach(b => b.onclick = () => act(() => PUT("/admin/v1/storage/assignments/" + b.dataset.unset, { connection_id: "", tenant_id: b.dataset.t }), "Removed").then(route));
+    main().querySelector("#ovr").onclick = () => modal("Customer bucket", [
+      { name: "tenant_id", label: "Customer", type: "select", options: t.tenants.map(x => [x.id, x.name]) },
+      { name: "purpose", label: "Files", type: "select", options: Object.entries(PURP) },
+      { name: "connection_id", label: "Bucket", type: "select", options: ok.map(x => [x.id, x.name]) }],
+      v => PUT("/admin/v1/storage/assignments/" + v.purpose, { connection_id: v.connection_id, tenant_id: v.tenant_id }).then(() => { toast("Saved"); route(); }));
+  };
+
+  pages["admin-clickhouse"] = async () => {
+    const { connections } = await GET("/admin/v1/clickhouse/connections");
+    const REPORTS = [["calls_per_day", "Calls per day (30 days)"], ["module_mix", "Calls by module"], ["top_tenants", "Top customers by minutes"], ["node_load", "Media node load (24 h)"], ["ai_quality", "AI agent sessions"]];
+    main().innerHTML = `<div class="bar"><div><h1>ClickHouse & reports</h1><p class="lead" style="margin:0">Connect your existing ClickHouse cluster. raceTalk creates its tables there and streams CDRs, AI sessions and node metrics every 30 seconds; reports below read from it.</p></div><button class="btn btn-primary" id="add">Connect ClickHouse</button></div>
+      <div class="card"><h2>Connections</h2>${connections.length ? connections.map(x => `<div class="card" style="margin-bottom:12px"><div class="bar" style="margin:0"><div><b>${esc(x.name)}</b> ${pill(x.status, { ok: "ok", error: "bad", untested: "warn" })} ${x.schema_ready ? pill("tables ready", { "tables ready": "ok" }) : pill("no tables", { "no tables": "warn" })} ${x.export_enabled ? pill("exporting", { exporting: "ok" }) : ""}
+          <div class="small muted mono">${x.urls.map(esc).join(" · ")} · db ${esc(x.database)}${x.cluster ? " · cluster " + esc(x.cluster) : ""}${x.server_version ? " · v" + esc(x.server_version) : ""}</div>
+          ${x.last_error ? `<div class="small" style="color:var(--bad)">${esc(x.last_error)}</div>` : ""}</div>
+          <div class="acts"><button class="btn btn-ghost btn-sm" data-test="${x.id}">Test</button><button class="btn btn-ghost btn-sm" data-schema="${x.id}">Create tables</button><button class="btn btn-ghost btn-sm" data-ddl="${x.id}">Show SQL</button>
+            <button class="btn btn-ghost btn-sm" data-exp="${x.id}" data-on="${x.export_enabled ? "" : "1"}">${x.export_enabled ? "Stop export" : "Start export"}</button><button class="btn btn-ghost btn-sm" data-del="${x.id}">Remove</button></div></div>
+          ${x.cursors.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>Stream</th><th>Exported up to</th><th class="num">Rows sent</th><th>Last run</th><th>Error</th></tr></thead><tbody>${x.cursors.map(cu => `<tr><td>${esc(cu.stream)}</td><td>${cu.last_at.startsWith("1970") ? "–" : dt(cu.last_at)}</td><td class="num">${cu.exported.toLocaleString()}</td><td>${dt(cu.last_run_at)}</td><td class="small" style="color:var(--bad)">${esc(cu.last_error)}</td></tr>`).join("")}</tbody></table>` : ""}</div>`).join("")
+        : `<div class="empty">No ClickHouse connected. Reports use PostgreSQL until one is ready.</div>`}</div>
+      <div class="card"><div class="bar"><h2 style="margin:0">Reports</h2><select id="rep" style="max-width:320px">${REPORTS.map(r => `<option value="${r[0]}">${r[1]}</option>`).join("")}</select></div><div id="repout" class="small muted">Loading…</div></div>`;
+    const showReport = async () => {
+      const r = await GET("/admin/v1/analytics/reports/" + main().querySelector("#rep").value).catch(e => ({ error: e.message }));
+      const out = main().querySelector("#repout");
+      if (r.error) { out.textContent = r.error; return; }
+      const cols = r.rows.length ? Object.keys(r.rows[0]) : [];
+      out.innerHTML = `<p>Source: <b>${esc(r.source)}</b></p>${r.rows.length ? `<div class="tbl"><table class="t"><thead><tr>${cols.map(k => `<th>${esc(k.replace(/_/g, " "))}</th>`).join("")}</tr></thead><tbody>
+        ${r.rows.map(row => `<tr>${cols.map(k => `<td>${esc(k.endsWith("_minor") ? money(+row[k]) : row[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="muted">No data yet.</p>`}`;
+    };
+    main().querySelector("#rep").onchange = showReport; showReport();
+    main().querySelector("#add").onclick = () => modal("Connect ClickHouse", [
+      { name: "name", label: "Name", required: true, placeholder: "ch-dc1" },
+      { name: "urls", label: "HTTP URLs, one per replica", type: "textarea", rows: 3, required: true, placeholder: "http://10.30.0.51:8123\nhttp://10.30.0.52:8123" },
+      { name: "database", label: "Database", value: "racetalk" },
+      { name: "cluster", label: "Cluster name (ON CLUSTER), empty for a single server", placeholder: "rt_cluster" },
+      { name: "username", label: "User", value: "racetalk" },
+      { name: "password", label: "Password", type: "password", hint: "Stored encrypted. Give this user rights on the database only." }],
+      v => POST("/admin/v1/clickhouse/connections", { ...v, urls: v.urls.split(/\s+/).filter(Boolean) }).then(r => { toast(r.ok ? "Connected to ClickHouse " + r.version : "Saved; test failed: " + r.error, !r.ok); route(); }));
+    main().querySelectorAll("[data-test]").forEach(b => b.onclick = () => act(() => POST(`/admin/v1/clickhouse/connections/${b.dataset.test}/test`)).then(r => { toast(r.ok ? "ClickHouse " + r.version : r.error, !r.ok); route(); }));
+    main().querySelectorAll("[data-schema]").forEach(b => b.onclick = () => act(() => POST(`/admin/v1/clickhouse/connections/${b.dataset.schema}/schema`), "Tables created").then(route));
+    main().querySelectorAll("[data-ddl]").forEach(b => b.onclick = async () => { const r = await GET(`/admin/v1/clickhouse/connections/${b.dataset.ddl}/ddl`); info("SQL raceTalk runs", `<pre class="mono" style="white-space:pre-wrap;max-height:50vh;overflow:auto">${esc(r.statements.join(";\n\n"))};</pre>`); });
+    main().querySelectorAll("[data-exp]").forEach(b => b.onclick = () => act(() => PATCH("/admin/v1/clickhouse/connections/" + b.dataset.exp, { export_enabled: !!b.dataset.on }), b.dataset.on ? "Export started" : "Export stopped").then(route));
+    main().querySelectorAll("[data-del]").forEach(b => b.onclick = () => act(() => DEL("/admin/v1/clickhouse/connections/" + b.dataset.del), "Removed").then(route));
+  };
+
+  pages["admin-ai"] = async () => {
+    const [r, ss] = await Promise.all([GET("/admin/v1/ai/runtime"), GET("/admin/v1/ai/sessions")]);
+    const s = r.settings, st = r.stats, set = r.keys_set;
+    const keyHint = k => set[k] ? "Saved. Leave empty to keep it." : "Stored encrypted.";
+    main().innerHTML = `<div class="bar"><div><h1>AI runtime</h1><p class="lead" style="margin:0">AI Media Gateway (call audio, VAD, barge-in) → AI Voice Agent Runtime (speech-to-text, LLM with the customer's knowledge base and tools, text-to-speech).</p></div>
+        <div class="acts"><button class="btn btn-ghost" id="test">Test speech</button><button class="btn btn-primary" id="edit">Settings</button></div></div>
+      <div class="kpis"><div class="kpi"><div class="l">Live AI calls</div><div class="v">${st.active}</div></div><div class="kpi"><div class="l">AI calls today</div><div class="v">${st.today}</div><div class="l">${st.transferred_today} handed to people</div></div>
+        <div class="kpi"><div class="l">Barge-ins today</div><div class="v">${st.barge_ins_today}</div></div>
+        <div class="kpi"><div class="l">Avg per turn (7 days)</div><div class="v" style="font-size:18px">STT ${st.avg_stt_ms} · LLM ${st.avg_llm_ms} · TTS ${st.avg_tts_ms} ms</div></div></div>
+      <div class="card"><h2>Providers</h2><table class="t"><tr><td>Speech-to-text</td><td><b>${esc(s.stt.provider)}</b> ${s.stt.url ? `<span class="mono">${esc(s.stt.url)}</span>` : ""}</td></tr>
+        <tr><td>Text-to-speech</td><td><b>${esc(s.tts.provider)}</b> ${s.tts.url ? `<span class="mono">${esc(s.tts.url)}</span>` : ""}</td></tr>
+        <tr><td>LLM</td><td><b>${esc(s.llm.provider)}</b> ${s.llm.provider === "anthropic" ? esc(s.llm.model) + " · effort " + esc(s.llm.effort) : "(rules + knowledge base, no LLM)"}</td></tr>
+        <tr><td>Voice activity</td><td>speech ends after ${s.vad.end_silence_ms} ms silence · barge-in after ${s.vad.barge_in_ms} ms · max utterance ${s.vad.max_utterance_ms / 1000} s</td></tr></table>
+        ${s.stt.provider === "script" || s.tts.provider === "tone" ? `<p class="small" style="color:var(--warn)">Offline test providers are active: callers hear beeps, not speech. Choose Google or your own speech server before going live.</p>` : ""}</div>
+      <div class="card"><h2>AI calls</h2>${ss.sessions.length ? `<div class="tbl"><table class="t"><thead><tr><th>Started</th><th>Customer</th><th>Agent</th><th>Status</th><th class="num">Turns</th><th class="num">Barge-ins</th><th>Gateway</th><th>Ended</th></tr></thead><tbody>
+        ${ss.sessions.map(x => `<tr><td>${dt(x.created_at)}</td><td>${esc(x.tenant)}</td><td>${esc(x.agent)}</td><td>${pill(x.status, { active: "ok", transferred: "warn", failed: "bad" })}<div class="small muted">${esc(x.end_reason)}</div></td>
+          <td class="num">${Math.floor(x.turns / 2)}</td><td class="num">${x.barge_ins}</td><td class="mono">${esc(x.gateway)}</td><td>${dt(x.ended_at)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No AI calls yet.</div>`}</div>`;
+    main().querySelector("#edit").onclick = () => modal("AI runtime settings", [
+      { name: "stt_provider", label: "Speech-to-text", type: "select", value: s.stt.provider, options: [["google", "Google Cloud Speech (bn-BD, en-US)"], ["http", "Own speech server (HTTP)"], ["script", "Offline test (scripted)"]] },
+      { name: "stt_url", label: "Speech server URL (own server only)", value: s.stt.url, placeholder: "http://10.40.0.60:9000/transcribe" },
+      { name: "stt_key", label: "Speech-to-text API key", type: "password", hint: keyHint("ai.stt.key") },
+      { name: "tts_provider", label: "Text-to-speech", type: "select", value: s.tts.provider, options: [["google", "Google Cloud TTS (bn-IN, en-US)"], ["http", "Own TTS server (HTTP)"], ["tone", "Offline test (beeps)"]] },
+      { name: "tts_url", label: "TTS server URL (own server only)", value: s.tts.url },
+      { name: "tts_key", label: "Text-to-speech API key", type: "password", hint: keyHint("ai.tts.key") },
+      { name: "llm_provider", label: "LLM", type: "select", value: s.llm.provider, options: [["anthropic", "Claude (Anthropic)"], ["rules", "Rules + knowledge base only"]] },
+      { name: "llm_model", label: "Model", value: s.llm.model },
+      { name: "llm_effort", label: "Effort", type: "select", value: s.llm.effort || "low", options: [["low", "Low (fastest, best for live calls)"], ["medium", "Medium"], ["high", "High"]] },
+      { name: "llm_key", label: "Anthropic API key", type: "password", hint: keyHint("ai.llm.key") + " Empty uses the server's ANTHROPIC_API_KEY." },
+      { name: "end_silence_ms", label: "Silence that ends the caller's sentence (ms)", type: "number", value: s.vad.end_silence_ms },
+      { name: "barge_in_ms", label: "Caller speech that interrupts the agent (ms)", type: "number", value: s.vad.barge_in_ms }],
+      v => { const n = JSON.parse(JSON.stringify(s));
+        n.stt.provider = v.stt_provider; n.stt.url = v.stt_url; n.tts.provider = v.tts_provider; n.tts.url = v.tts_url;
+        n.llm.provider = v.llm_provider; n.llm.model = v.llm_model; n.llm.effort = v.llm_effort; n.vad.end_silence_ms = +v.end_silence_ms; n.vad.barge_in_ms = +v.barge_in_ms;
+        const keys = {}; if (v.stt_key) keys["ai.stt.key"] = v.stt_key; if (v.tts_key) keys["ai.tts.key"] = v.tts_key; if (v.llm_key) keys["ai.llm.key"] = v.llm_key;
+        return PUT("/admin/v1/ai/runtime", { settings: n, keys }).then(() => { toast("Saved; runtimes pick it up within 15 seconds"); route(); }); });
+    main().querySelector("#test").onclick = () => act(() => POST("/admin/v1/ai/runtime/test")).then(r => info("Speech test (" + r.providers.stt + " / " + r.providers.tts + ")",
+      `<table class="t">${r.results.map(x => `<tr><td>${esc(x.language)}</td><td>${x.error ? `<span style="color:var(--bad)">${esc(x.error)}</span>` : `TTS ${x.tts_ms} ms, ${(x.audio_seconds || 0).toFixed(1)} s audio${x.heard !== undefined ? ` · heard “${esc(x.heard)}” (${x.stt_ms} ms)` : ""}`}</td></tr>`).join("")}</table>`));
+    autoRefresh("admin-ai", 10000);
+  };
+
+  pages["admin-kam"] = async () => {
+    const q = new URLSearchParams(location.hash.split("?")[1] || "");
+    const today = new Date().toISOString().slice(0, 10), first = today.slice(0, 8) + "01";
+    const from = q.get("from") || first, to = q.get("to") || today;
+    const [k, r] = await Promise.all([GET("/admin/v1/kams"), GET(`/admin/v1/reports/kam-sales?from=${from}&to=${to}`)]);
+    const TEAM = { sales: "Sales", digital_marketing: "Digital Marketing", partner: "Partner", enterprise: "Enterprise" };
+    const tot = r.rows.reduce((a, x) => ({ c: a.c + x.customers, n: a.n + x.new_customers, col: a.col + x.collected_minor, m: a.m + x.minutes }), { c: 0, n: 0, col: 0, m: 0 });
+    main().innerHTML = `<div class="bar"><div><h1>KAM & sales</h1><p class="lead" style="margin:0">Website signups go to the default web KAM automatically; assign customers from the Customers page.</p></div><button class="btn btn-primary" id="add">Add KAM</button></div>
+      <div class="card"><div class="bar"><h2 style="margin:0">KAM-wise sales</h2><div class="acts"><input type="date" id="f" value="${from}" style="width:auto"><input type="date" id="t" value="${to}" style="width:auto"><button class="btn btn-ghost btn-sm" id="go">Show</button><button class="btn btn-ghost btn-sm" id="csv">Download CSV</button></div></div>
+        <div class="kpis"><div class="kpi"><div class="l">Customers</div><div class="v">${tot.c}</div><div class="l">${tot.n} new in period</div></div><div class="kpi"><div class="l">Collected</div><div class="v">${money(tot.col)}</div></div><div class="kpi"><div class="l">Minutes</div><div class="v">${tot.m.toLocaleString()}</div></div></div>
+        <div class="tbl"><table class="t"><thead><tr><th>KAM</th><th class="num">Customers</th><th class="num">New</th><th class="num">Prepaid / Postpaid / Unlimited</th><th class="num">Invoiced</th><th class="num">Collected</th><th class="num">Outstanding</th><th class="num">Minutes</th><th class="num">Usage</th><th></th></tr></thead><tbody>
+        ${r.rows.map(x => `<tr><td><b>${esc(x.kam)}</b><div class="small muted">${esc(TEAM[x.team] || "")}</div></td><td class="num">${x.customers}</td><td class="num">${x.new_customers}</td><td class="num">${x.prepaid} / ${x.postpaid} / ${x.unlimited}</td>
+          <td class="num">${money(x.invoiced_minor)}</td><td class="num">${money(x.collected_minor)}</td><td class="num">${money(x.outstanding_minor)}</td><td class="num">${x.minutes.toLocaleString()}</td><td class="num">${money(x.usage_minor)}</td>
+          <td>${x.kam_id ? `<button class="btn btn-ghost btn-sm" data-cust="${x.kam_id}" data-n="${esc(x.kam)}">Customers</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="10" class="empty">No customers yet.</td></tr>`}</tbody></table></div></div>
+      <div class="card"><h2>Key account managers</h2><table class="t"><thead><tr><th>Name</th><th>Team</th><th>Contact</th><th class="num">Customers</th><th></th></tr></thead><tbody>
+        ${k.kams.map(x => `<tr><td><b>${esc(x.name)}</b> ${x.is_default_web ? pill("website signups", { "website signups": "ok" }) : ""} ${x.active ? "" : pill("inactive", { inactive: "bad" })}</td><td>${esc(TEAM[x.team])}</td><td class="small">${esc(x.email)} ${esc(x.phone)}</td><td class="num">${x.customers}</td>
+          <td><button class="btn btn-ghost btn-sm" data-edit="${x.id}">Edit</button></td></tr>`).join("")}</tbody></table></div>`;
+    const go = () => { location.hash = `#/admin-kam?from=${main().querySelector("#f").value}&to=${main().querySelector("#t").value}`; };
+    main().querySelector("#go").onclick = go;
+    main().querySelector("#csv").onclick = () => act(() => download(`/admin/v1/reports/kam-sales?from=${from}&to=${to}&format=csv`, `kam-sales-${from}-${to}.csv`));
+    const form = x => [{ name: "name", label: "Name", value: x.name || "", required: true }, { name: "team", label: "Team", type: "select", value: x.team || "sales", options: Object.entries(TEAM) },
+      { name: "email", label: "Email", value: x.email || "" }, { name: "phone", label: "Phone", value: x.phone || "" },
+      ...(x.id ? [{ name: "is_default_web", type: "checkbox", value: x.is_default_web, text: "Receives all website self-signups" }, { name: "active", type: "checkbox", value: x.active, text: "Active" }] : [])];
+    main().querySelector("#add").onclick = () => modal("Add KAM", form({}), v => POST("/admin/v1/kams", v).then(() => { toast("KAM added"); route(); }));
+    main().querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { const x = k.kams.find(y => y.id === b.dataset.edit); modal("Edit KAM", form(x), v => PATCH("/admin/v1/kams/" + x.id, v).then(() => { toast("Saved"); route(); })); });
+    main().querySelectorAll("[data-cust]").forEach(b => b.onclick = async () => { const c = await GET(`/admin/v1/reports/kam-sales/${b.dataset.cust}/customers?from=${from}&to=${to}`);
+      info(b.dataset.n + " · customers", c.customers.length ? `<table class="t"><thead><tr><th>Customer</th><th>Type</th><th>Status</th><th class="num">Collected</th><th class="num">Minutes</th></tr></thead><tbody>${c.customers.map(x => `<tr><td>${esc(x.name)}<div class="small muted">${esc(x.channel)} · ${d(x.created_at)}</div></td><td>${esc(x.billing_mode)}</td><td>${pill(x.status, STATUS)}</td><td class="num">${money(x.collected_minor)}</td><td class="num">${x.minutes}</td></tr>`).join("")}</tbody></table>` : "<p>No customers.</p>"); });
   };
 
   // ---------- router

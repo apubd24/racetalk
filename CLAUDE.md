@@ -10,6 +10,11 @@ open owner decisions), `docs/API.md`.
 ## Ground rules
 - "Go decides, Asterisk executes": all call logic lives in `backend/internal/callcontrol` + `flow`;
   `deploy/asterisk/extensions.conf` only runs the instruction it gets back. Keep it that way.
+- Asterisk runs as 4 separate pools (pbx, callcenter, voiceblast, ai). Node choice is made by
+  `backend/internal/cluster` with the pool's policy from Global Admin; Kamailio only asks
+  `/internal/v1/route/select`. No local load balancer: the owner's GSLB fronts web and SIP.
+- Files go to the owner's external buckets via `internal/storage` (never a built-in cluster);
+  analytics go to the owner's ClickHouse via `internal/analytics`. Both are configured in the UI.
 - Money is integer poisha. Every balance change goes through `billing.Post` (immutable ledger,
   idempotency key). Never UPDATE wallets directly.
 - Packages, minute packs, rates and the starter kit live in `deploy/seed/*.yaml`; quote any YAML

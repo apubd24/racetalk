@@ -330,7 +330,7 @@ func (s *Service) SyncDispatcher(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `DELETE FROM kamailio.dispatcher`); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM kamailio.dispatcher WHERE setid BETWEEN 1 AND 4`); err != nil {
 		return err
 	}
 	for _, n := range nodes {

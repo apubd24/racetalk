@@ -1,5 +1,7 @@
-# Local / staging stack: PostgreSQL, the API (serves website + portal), and Mailpit to read emails.
-# Asterisk and Kamailio run on their own hosts in staging/production (see deploy/asterisk, deploy/kamailio).
+# Local / staging stack: PostgreSQL, the API (serves website + portal), the AI Voice Agent Runtime,
+# the AI Media Gateway, and Mailpit to read emails. Asterisk and Kamailio run on their own hosts
+# (see deploy/asterisk, deploy/kamailio); per-role production files are in deploy/compose/.
+# No load balancer here: in production a GSLB sends traffic to each node directly.
 # Usage: cp .env.example .env && docker compose up --build   →  http://localhost:8080
 services:
   db:
@@ -35,6 +37,27 @@ services:
     depends_on:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  ai-runtime:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["ai-runtime"]
+    env_file: .env
+    environment:
+      RT_DATABASE_URL: postgres://rt:${RT_DB_PASSWORD:-rt-local-only}@db:5432/racetalk
+    ports: ["8090:8090"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  ai-gateway:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["ai-gateway"]
+    env_file: .env
+    environment:
+      RT_AI_RUNTIME_URLS: http://ai-runtime:8090
+    ports: ["9092:9092", "9093:9093"]
+    depends_on: [ai-runtime]
     restart: unless-stopped
 
   mailpit:
