@@ -50,6 +50,7 @@
       <div><label for="industry">Industry</label><select id="industry"><option>Retail / e-commerce</option><option>Finance / insurance</option><option>Healthcare</option><option>Education</option><option>Travel</option><option>Logistics</option><option>Real estate</option><option>Software / IT</option><option>Government / NGO</option><option>Other</option></select></div>
     </div>
     <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="terms"> <span data-i18n="s.terms">I accept the Terms and Privacy Policy</span></label>
+    <div id="captcha" class="hidden" style="margin-top:14px"></div>
     <div class="err" id="err-account"></div>
     <div style="margin-top:20px;display:flex;gap:10px">
       <button type="button" class="btn btn-ghost" data-back="package" data-i18n="s.back">Back</button>
@@ -110,6 +111,7 @@
   <div class="devbox hidden" id="devbox"><b>Local test inbox</b> (only on a local server, never in production): <div id="devmsgs"></div></div>
 </main>
 <script src="/assets/i18n.js"></script>
+<script src="/signup/captcha.js"></script>
 <script src="/signup/signup.js"></script>
 </body>
 </html>

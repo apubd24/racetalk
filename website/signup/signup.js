@@ -85,7 +85,10 @@
     e.preventDefault(); err("account");
     const btn = e.submitter; busy(btn, true);
     try {
+      let captcha = "";
+      try { captcha = await window.RTCaptcha.get(); } catch (x) { err("account", x); return; }
       const r = await call("POST", "/public/v1/signup", {
+        captcha_token: captcha,
         package_code: sel.package, billing_cycle: sel.cycle, seats: sel.seats,
         company_name: $("#company").value, slug: $("#slug").value, contact_name: $("#contact").value,
         email: $("#email").value, mobile: $("#mobile").value, password: $("#password").value,
@@ -95,7 +98,7 @@
       $("#password").value = "";
       $("#masked").textContent = r.mobile_masked;
       show("otp");
-    } catch (x) { err("account", x); } finally { busy(btn, false); }
+    } catch (x) { err("account", x); window.RTCaptcha.reset(); } finally { busy(btn, false); }
   });
 
   // ---- 3. otp
@@ -220,6 +223,7 @@
   document.addEventListener("rt:lang", () => { if (cat) renderPackages(); });
 
   async function init() {
+    window.RTCaptcha.init($("#captcha")).catch(x => err("account", x));
     if (qs.get("id") && session && session.id !== qs.get("id")) session = null;
     if (session) { $("#masked").textContent = session.masked || ""; await checkStatus(); return; }
     try { cat = await fetch(API + "/public/v1/catalogue").then(r => r.json()); renderPackages(); }

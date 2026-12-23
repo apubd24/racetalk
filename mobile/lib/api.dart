@@ -51,12 +51,13 @@ class Api {
 
   Future<Map<String, dynamic>> get(String p) => _send('GET', p);
   Future<Map<String, dynamic>> post(String p, [Object? b]) => _send('POST', p, body: b ?? {});
+  Future<Map<String, dynamic>> post2(String p, Object b, Map<String, String> headers) => _send('POST', p, body: b, headers: headers);
 
   // ---- phone setup
   Future<Map<String, dynamic>> redeemQr(String token) => post('/public/v1/provision/qr', {'token': token});
   Future<void> registerPush(String deviceKey, String platform, String kind, String token) =>
       _send('POST', '/public/v1/devices/push',
-          body: {'platform': platform, 'push_kind': kind, 'push_token': token, 'app_version': '0.1.0'},
+          body: {'platform': platform, 'push_kind': kind, 'push_token': token, 'app_version': '1.2.0'},
           headers: {'X-Device-Key': deviceKey});
 
   // ---- owner

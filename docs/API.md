@@ -35,6 +35,10 @@ if the timestamp is more than 5 minutes old.
 | GET | `/public/v1/signup/{id}/status` |
 | GET | `/public/v1/slug-available` |
 
+Signup robot check: `GET /public/v1/captcha` (provider and site key, or a built-in challenge);
+send the answer as `captcha_token` in `POST /public/v1/signup`. Mobile app: `POST
+/public/v1/devices/call-event` (`X-Device-Key`, body `{call_id, event: answered|declined}`).
+
 ## Customer API (Bearer token or API key; platform users add ?tenant_id=)
 
 | Method | Path |
@@ -151,6 +155,13 @@ Call distribution, storage, ClickHouse, AI runtime and KAM endpoints need the `s
 (read-only monitor also `platform_support`). Secrets (ARI passwords, bucket keys, ClickHouse
 passwords, speech/LLM keys) are write-only: stored encrypted, never returned.
 
+| GET | `/admin/v1/signup/captcha` |
+| PUT | `/admin/v1/signup/captcha` |
+| GET | `/admin/v1/push/config` |
+| PUT | `/admin/v1/push/config` |
+| POST | `/admin/v1/push/test` |
+| GET | `/admin/v1/push/log` |
+
 ### Customer endpoints for media and AI
 
 | Method | Path |
@@ -180,6 +191,8 @@ passwords, speech/LLM keys) are write-only: stored encrypted, never returned.
 | GET | `/internal/v1/dialplan/ainext` |
 | GET | `/internal/v1/dialplan/record` |
 | GET | `/internal/v1/route/select` |
+| GET | `/internal/v1/push/wake` |
+| GET | `/internal/v1/push/ready` |
 | POST | `/internal/v1/storage/uploads` |
 | POST | `/internal/v1/storage/uploads/{id}/done` |
 

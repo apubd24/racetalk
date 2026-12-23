@@ -14,6 +14,7 @@ import (
 
 	"github.com/apubd24/racetalk/backend/internal/app"
 	"github.com/apubd24/racetalk/backend/internal/billing"
+	"github.com/apubd24/racetalk/backend/internal/captcha"
 	"github.com/apubd24/racetalk/backend/internal/catalogue"
 	"github.com/apubd24/racetalk/backend/internal/db"
 	"github.com/apubd24/racetalk/backend/internal/events"
@@ -25,7 +26,8 @@ import (
 type Handler struct {
 	D        *app.Deps
 	Payments *payments.Service
-	Kick     func() // wakes the provisioner
+	Captcha  *captcha.Service // nil = no robot check
+	Kick     func()           // wakes the provisioner
 }
 
 var (
@@ -160,6 +162,11 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.Language != "en" {
 		in.Language = "bn"
+	}
+	if h.Captcha != nil {
+		if err := h.Captcha.Verify(r.Context(), in.CaptchaToken, httpx.ClientIP(r)); err != nil {
+			return httpx.Unprocessable("captcha", err.Error())
+		}
 	}
 	pkg, err := catalogue.CurrentByCode(r.Context(), h.D.DB, in.PackageCode)
 	if err != nil {

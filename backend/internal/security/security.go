@@ -160,3 +160,11 @@ func ParseJWT(key []byte, tok string) (*Claims, error) {
 	}
 	return &c, nil
 }
+
+// DeriveKey makes a purpose-specific key from a master key (HMAC-SHA256), so one secret is
+// never used for two jobs.
+func DeriveKey(master []byte, purpose string) []byte {
+	m := hmac.New(sha256.New, master)
+	m.Write([]byte("racetalk/" + purpose))
+	return m.Sum(nil)
+}

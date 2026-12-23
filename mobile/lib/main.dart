@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'push.dart';
 import 'screens/owner.dart';
 import 'screens/phone.dart';
 import 'screens/welcome.dart';
@@ -7,6 +8,7 @@ import 'sip.dart';
 import 'store.dart';
 
 final sip = SipService();
+final pushSvc = PushService(sip);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,7 +39,7 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
-class _HomeState extends State<Home> {
+class _HomeState extends State<Home> with WidgetsBindingObserver {
   int tab = 0;
   bool loading = true;
   SipAccount? account;
@@ -46,14 +48,35 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   Future<void> _load() async {
     account = await Store.sip();
     owner = await Store.owner();
     if (account != null && !sip.registered) await sip.start(account!);
+    if (account != null) pushSvc.start(account!);
     if (mounted) setState(() => loading = false);
+  }
+
+  // With push set up, the app gives up its SIP registration in the background (the server then
+  // wakes it by push), and registers again when it comes back. A call in progress keeps it.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final a = account;
+    if (a == null || !pushSvc.enabled) return;
+    if (state == AppLifecycleState.paused && sip.current == null && sip.autoAnswerUntil == null) {
+      sip.stop();
+    } else if (state == AppLifecycleState.resumed && !sip.registered) {
+      sip.start(a);
+    }
   }
 
   @override

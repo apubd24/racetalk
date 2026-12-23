@@ -25,7 +25,8 @@ repository. Status:
 | 13-step provisioning saga with retries, rollback and refund event on failure | Built |
 | **Starter kit**: number, ext 101 + 102, Agent 1 + 2, "Sales" queue, "Welcome" IVR (Bangla + English) on the number, demo VoiceBlast campaign (draft, own verified mobile only), AI Receptionist (live if the package has AI, draft preview otherwise), onboarding checklist | Built |
 | Welcome SMS and email without SIP credentials (credentials only in portal / QR) | Built |
-| CAPTCHA on signup, voice OTP fallback for signup | Next (R1) |
+| **Robot check on signup** (v1.2.0): built-in proof-of-work check with no account needed, or Cloudflare Turnstile, hCaptcha or Google reCAPTCHA; chosen in Global Admin > Signups, verified on the server, single-use, pass/block counters | Built |
+| Voice OTP fallback for signup | Next (R1) |
 | Trial-to-paid nudges (day 3/10/13), in-app banner | Next (R1) |
 
 ## 2. Packages, billing and payments
@@ -118,7 +119,8 @@ repository. Status:
 | WebRTC softphone: register over WSS, dial pad, incoming/outgoing, mute, hold, DTMF | Built (needs real-device tests) |
 | Owner screens: wallet, minutes, top-up, minute packs, agents on/off, campaigns, recent calls | Built |
 | Push token registration API | Built |
-| Push-woken calls (FCM + ConnectionService, PushKit + CallKit) | Next (needs Firebase/Apple keys) |
+| **Push-woken calls** (v1.2.0): the phone rings when the app is closed. Android: FCM high-priority data push + full-screen call screen; iPhone: PushKit VoIP push + CallKit. The caller hears ringing while the app starts and registers; Decline on the call screen stops the wait; dead tokens are removed | Built (needs Firebase and Apple keys; not yet tried on real phones) |
+| Global Admin > Mobile push: Firebase and Apple keys (encrypted), ring wait, test wake-up, wake-up log | Built |
 | Contacts, history, transfer, visual voicemail, biometric unlock, store release | Later (P4) |
 
 ## 9. Customer portal and Super Admin

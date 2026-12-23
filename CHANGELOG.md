@@ -2,6 +2,18 @@
 
 Each version is kept on its own branch (`claude/release-vX.Y.Z`) and should be published as a GitHub Release with tag `vX.Y.Z`.
 
+## v1.2.0 (2026-12-23)
+
+Adds signup protection and push-woken calls on top of v1.1.0. Nothing from v1.1.0 was removed.
+
+- Robot check on website signup: built-in proof-of-work check that needs no account (on by default outside local/test), or Cloudflare Turnstile, hCaptcha or Google reCAPTCHA v2; chosen in Global Admin > Signups; verified on the server, single-use, with pass/block counters
+- Push-woken calls: the phone rings when the raceTalk app is closed. Android uses Firebase Cloud Messaging and a full-screen call screen; iPhone uses PushKit VoIP and CallKit. The caller hears ringing while the app starts; Decline stops the wait; dead tokens are removed
+- Global Admin > Mobile push: Firebase and Apple keys (stored encrypted), ring wait, test wake-up, wake-up log
+- Dialplan: `rt-wake` before dialing an extension or queue whose phone has the app
+- App version 1.2.0
+
+Needs from the owner before it works for real: Firebase project and service account, Apple APNs key, and a test on real phones. Native app builds were not compiled in the Claude environment.
+
 ## v1.1.0 (2026-12-23), commit 7fed5f4
 
 Adds the 2026-12-23 requirements on top of v1.0.0. Nothing from v1.0.0 was removed.

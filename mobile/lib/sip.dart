@@ -17,6 +17,11 @@ class SipService extends ChangeNotifier implements SipUaHelperListener {
   CallStateEnum callState = CallStateEnum.NONE;
   bool muted = false, held = false, speaker = false;
 
+  /// Set when the user answered on the system call screen; the next incoming INVITE before this
+  /// time is answered automatically.
+  DateTime? autoAnswerUntil;
+  VoidCallback? onIncoming, onEnded;
+
   bool get registered => registration == RegistrationStateEnum.REGISTERED;
 
   Future<void> start(SipAccount a) async {
@@ -29,7 +34,7 @@ class SipService extends ChangeNotifier implements SipUaHelperListener {
       ..password = a.password
       ..realm = a.realm
       ..displayName = a.displayName.isEmpty ? a.extension : a.displayName
-      ..userAgent = 'raceTalk-mobile/0.1'
+      ..userAgent = 'raceTalk-mobile/1.2' // the server recognises the app by this prefix
       ..register = true
       ..register_expires = 300
       ..dtmfMode = DtmfMode.RFC2833;
@@ -84,10 +89,19 @@ class SipService extends ChangeNotifier implements SipUaHelperListener {
     if (state.state == CallStateEnum.CALL_INITIATION) {
       current = call;
       muted = held = false;
+      if (call.direction == 'INCOMING') {
+        final until = autoAnswerUntil;
+        if (until != null && DateTime.now().isBefore(until)) {
+          autoAnswerUntil = null;
+          answer();
+          onIncoming?.call();
+        }
+      }
     }
     callState = state.state;
     if (state.state == CallStateEnum.ENDED || state.state == CallStateEnum.FAILED) {
       current = null;
+      onEnded?.call();
     }
     notifyListeners();
   }

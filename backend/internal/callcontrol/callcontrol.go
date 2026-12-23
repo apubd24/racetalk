@@ -27,6 +27,7 @@ import (
 	"github.com/apubd24/racetalk/backend/internal/events"
 	"github.com/apubd24/racetalk/backend/internal/flow"
 	"github.com/apubd24/racetalk/backend/internal/httpx"
+	"github.com/apubd24/racetalk/backend/internal/push"
 	"github.com/apubd24/racetalk/backend/internal/security"
 	"github.com/apubd24/racetalk/backend/internal/voiceblast"
 )
@@ -168,7 +169,7 @@ func (h *Handler) target(ctx context.Context, tenantID, slug, kind, ref string, 
 		if h.D.DB.QueryRow(ctx, `SELECT sip_username FROM extensions WHERE tenant_id=$1 AND `+col+`=$2 AND status='active' AND NOT dnd`, tenantID, ref).Scan(&user) != nil {
 			return []string{"hangup"}
 		}
-		return []string{"dial", "PJSIP/" + user, "25", strings.TrimPrefix(user, slug+"_") + "@" + slug}
+		return h.withWake(ctx, []string{"dial", "PJSIP/" + user, "25", strings.TrimPrefix(user, slug+"_") + "@" + slug}, user)
 	case "voicemail":
 		return []string{"voicemail", ref + "@" + slug}
 	case "queue":
@@ -190,7 +191,7 @@ func (h *Handler) target(ctx context.Context, tenantID, slug, kind, ref string, 
 		for i, u := range users {
 			ds[i] = "PJSIP/" + u
 		}
-		return []string{"dial", strings.Join(ds, "&"), "30", strings.TrimPrefix(users[0], slug+"_") + "@" + slug}
+		return h.withWake(ctx, []string{"dial", strings.Join(ds, "&"), "30", strings.TrimPrefix(users[0], slug+"_") + "@" + slug}, users...)
 	case "ai":
 		col := "name"
 		if byID {
@@ -210,6 +211,21 @@ func (h *Handler) target(ctx context.Context, tenantID, slug, kind, ref string, 
 		return []string{"dial", "PJSIP/" + billing.NormalizeBD(ref) + "@carrier", "30", ""}
 	}
 	return []string{"hangup"}
+}
+
+// withWake pads a dial instruction to its 8 fields and adds field 9: the SIP users whose mobile
+// app can be woken by a push. The dialplan then calls /internal/v1/push/wake and waits briefly
+// for the app to register before it dials (see rt-wake in extensions.conf).
+func (h *Handler) withWake(ctx context.Context, parts []string, users ...string) []string {
+	wake := push.WakeUsers(ctx, h.D.DB, users)
+	if len(wake) == 0 {
+		return parts
+	}
+	for len(parts) < 8 {
+		parts = append(parts, "")
+	}
+	// "~" because a comma would split the dialplan's CURL() arguments
+	return append(parts, strings.Join(wake, "~"))
 }
 
 // didTenant tells the dialplan which tenant owns a DID ("tenant_id|slug"), so the
@@ -333,7 +349,7 @@ func (h *Handler) outbound(w http.ResponseWriter, r *http.Request) error {
 	// internal extension
 	var user string
 	if len(dst) <= 6 && h.D.DB.QueryRow(r.Context(), `SELECT sip_username FROM extensions WHERE tenant_id=$1 AND number=$2 AND status='active'`, tenantID, dst).Scan(&user) == nil {
-		return say(w, "dial", "PJSIP/"+user, "30", dst+"@"+slug, "", "internal")
+		return say(w, h.withWake(r.Context(), []string{"dial", "PJSIP/" + user, "30", dst + "@" + slug, "", "internal"}, user)...)
 	}
 	auth, err := billing.Authorize(r.Context(), h.D.DB, tenantID, dst)
 	if err != nil || !auth.Allowed {

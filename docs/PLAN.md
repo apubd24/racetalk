@@ -1,6 +1,6 @@
 # raceTalk build and rollout plan
 
-Status as of 2026-12-23. Feature status per module is in [FEATURES.md](FEATURES.md).
+Status as of 2026-12-23 (v1.2.0). Feature status per module is in [FEATURES.md](FEATURES.md).
 
 ## Where we are
 
@@ -28,7 +28,7 @@ Each phase ends with a gate; the next phase starts only after the gate passes.
 2. Carrier SIP trunk on staging, 5 test DIDs; replace placeholders in `deploy/asterisk/pjsip.conf`.
 3. SMS gateway (`RT_SMS_DRIVER=http`) and SMTP; SSLCommerz and bKash **sandbox** keys.
 4. TTS renderer worker (Bangla + English) filling `tts_cache` → sound files on media nodes.
-5. CAPTCHA on signup, trial nudges, low-balance alerts.
+5. Signup robot check is built (v1.2.0): pick the provider in Global Admin. Still to do: trial nudges, low-balance alerts.
 6. Real-device tests of the app (Android + iOS) through WSS.
 7. Owner reviews package prices and the legal pages.
 
@@ -38,7 +38,7 @@ correctly against minutes and wallet; zero card data stored; security review of 
 ### R2: Public launch of PBX + VoiceBlast + Call Center basics (weeks 5 to 8)
 1. Production fleet stage A (7 VMs) with HA PostgreSQL; backups and restore drill.
 2. Payment gateways **live** (owner approval), real SMS sender ID.
-3. Push-woken calls in the app (Firebase + PushKit/CallKit); store listings and release.
+3. Push-woken calls are built (v1.2.0): add the Firebase and Apple keys in Global Admin > Mobile push, build the app with the Firebase values, test on real phones; then store listings and release.
 4. Monitoring: Prometheus, Grafana, Loki, Homer; alerts to the on-call phone.
 5. Pick the Bangla STT/TTS vendor in Global Admin > AI runtime (Google or your own speech server are wired), tune VAD/barge-in on real calls; AI Agents package goes live.
 

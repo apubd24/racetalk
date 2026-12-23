@@ -19,6 +19,7 @@ import (
 	"github.com/apubd24/racetalk/backend/internal/auth"
 	"github.com/apubd24/racetalk/backend/internal/billing"
 	"github.com/apubd24/racetalk/backend/internal/callcontrol"
+	"github.com/apubd24/racetalk/backend/internal/captcha"
 	"github.com/apubd24/racetalk/backend/internal/catalogue"
 	"github.com/apubd24/racetalk/backend/internal/cluster"
 	"github.com/apubd24/racetalk/backend/internal/connect"
@@ -28,6 +29,8 @@ import (
 	"github.com/apubd24/racetalk/backend/internal/payments"
 	"github.com/apubd24/racetalk/backend/internal/pbx"
 	"github.com/apubd24/racetalk/backend/internal/provisioning"
+	"github.com/apubd24/racetalk/backend/internal/push"
+	"github.com/apubd24/racetalk/backend/internal/security"
 	"github.com/apubd24/racetalk/backend/internal/signup"
 	"github.com/apubd24/racetalk/backend/internal/storage"
 	"github.com/apubd24/racetalk/backend/internal/voiceblast"
@@ -44,6 +47,8 @@ type Server struct {
 	Cluster     *cluster.Service
 	Storage     *storage.Service
 	Analytics   *analytics.Service
+	Captcha     *captcha.Service
+	Push        *push.Service
 }
 
 func New(d *app.Deps) *Server {
@@ -86,7 +91,11 @@ func New(d *app.Deps) *Server {
 
 	(&catalogue.Handler{D: d}).Routes(mux)
 	s.Payments.Routes(mux)
-	(&signup.Handler{D: d, Payments: s.Payments, Kick: s.Provisioner.Kick}).Routes(mux)
+	s.Captcha = &captcha.Service{DB: d.DB, Sealer: d.Sealer, Key: security.DeriveKey(d.Cfg.JWTSigningKey, "captcha"), Env: d.Cfg.Env}
+	s.Captcha.Routes(mux, admin)
+	s.Push = &push.Service{DB: d.DB, Sealer: d.Sealer}
+	(&push.Handler{S: s.Push, Token: token}).Routes(mux, admin)
+	(&signup.Handler{D: d, Payments: s.Payments, Captcha: s.Captcha, Kick: s.Provisioner.Kick}).Routes(mux)
 	authSvc.Routes(mux, wrap)
 	(&pbx.Handler{D: d}).Routes(mux, wrap)
 	(&voiceblast.Handler{D: d, Dialer: s.Dialer}).Routes(mux, wrap)
@@ -173,6 +182,11 @@ func (s *Server) RunWorkers(ctx context.Context) {
 	})
 	go s.Cluster.Run(ctx)
 	go s.Analytics.Run(ctx)
+	go every(ctx, 1*time.Hour, "captcha-push-prune", func(ctx context.Context) error {
+		s.Captcha.Prune(ctx)
+		s.Push.Prune(ctx)
+		return nil
+	})
 	go every(ctx, 1*time.Minute, "signup-expiry", func(ctx context.Context) error { return signup.ExpireStale(ctx, s.D.DB) })
 }
 

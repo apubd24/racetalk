@@ -93,7 +93,7 @@
     ["Account", [["billing", "💳", "Billing & minutes"], ["users", "👥", "Users"], ["developers", "🧩", "API & integrations"]]],
   ];
   const ADMIN_NAV = [["Global Admin", [["admin", "📊", "Overview"], ["admin-tenants", "🏢", "Customers"], ["admin-signups", "📝", "Signups"], ["admin-kam", "🤝", "KAM & sales"]]],
-    ["Platform", [["admin-cluster", "🖧", "Call distribution"], ["admin-ai", "🤖", "AI runtime"], ["admin-storage", "🗄", "Storage buckets"], ["admin-clickhouse", "📈", "ClickHouse & reports"]]]];
+    ["Platform", [["admin-cluster", "🖧", "Call distribution"], ["admin-ai", "🤖", "AI runtime"], ["admin-storage", "🗄", "Storage buckets"], ["admin-clickhouse", "📈", "ClickHouse & reports"], ["admin-push", "📲", "Mobile push"]]]];
 
   function shell(route, inner) {
     const isAdmin = me && (me.role === "super_admin" || me.role === "platform_support");
@@ -432,13 +432,72 @@
     main().querySelectorAll("[data-open]").forEach(b => b.onclick = async () => { tenantOverride = b.dataset.open; sessionStorage.setItem("rt_tenant", tenantOverride); await loadMe(); location.hash = "#/dashboard"; });
   };
   pages["admin-signups"] = async () => {
-    const { signups } = await GET("/admin/v1/signups");
-    main().innerHTML = `<h1>Signups</h1><div class="tbl"><table class="t"><thead><tr><th>Company</th><th>Email</th><th>Package</th><th class="num">Risk</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>
+    const [{ signups }, cap] = await Promise.all([GET("/admin/v1/signups"), GET("/admin/v1/signup/captcha")]);
+    const CAP = { off: "Off (no check)", builtin: "Built-in check (no account needed)", turnstile: "Cloudflare Turnstile", hcaptcha: "hCaptcha", recaptcha: "Google reCAPTCHA v2" };
+    const cc = cap.config;
+    main().innerHTML = `<h1>Signups</h1>
+      <div class="card"><div class="bar"><div><h2 style="margin:0">Signup protection</h2>
+        <p class="small muted" style="margin:4px 0 0">Stops bots before they can create accounts or trigger OTP SMS.</p></div>
+        <button class="btn btn-ghost btn-sm" id="capedit">Change</button></div>
+        <p style="margin:10px 0 0"><b>${esc(CAP[cc.provider] || cc.provider)}</b>${cc.provider === "builtin" ? ` · difficulty ${cc.pow_bits} bits` : ""}${cc.site_key ? ` · site key <span class="mono">${esc(cc.site_key)}</span>` : ""}
+          ${["turnstile", "hcaptcha", "recaptcha"].includes(cc.provider) ? (cap.secret_set ? ` · ${pill("secret set", { "secret set": "ok" })}` : ` · ${pill("secret missing", { "secret missing": "bad" })}`) : ""}</p>
+        <p class="small muted" style="margin:6px 0 0">Last 24 hours: ${cap.last_24h.passed} passed, ${cap.last_24h.blocked} blocked.</p>
+        ${cc.provider === "off" ? `<p class="small" style="color:var(--bad);margin:6px 0 0">The check is off. Turn it on before opening signup to the public.</p>` : ""}</div>
+      <div class="tbl"><table class="t"><thead><tr><th>Company</th><th>Email</th><th>Package</th><th class="num">Risk</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>
       ${signups.map(s => `<tr><td><b>${esc(s.company)}</b><div class="small muted mono">${esc(s.slug)}</div></td><td>${esc(s.email)}</td><td>${esc(s.package)}</td><td class="num">${s.risk}</td>
         <td>${pill(s.status, STATUS)}${s.failure_reason ? `<div class="small" style="color:var(--bad)">${esc(s.failure_reason)}</div>` : ""}</td><td>${dt(s.created_at)}</td>
-        <td><div class="acts">${s.status === "kyc_pending" ? `<button class="btn btn-primary btn-sm" data-ap="${s.id}">Approve</button>` : ""}${s.status === "provisioning_failed" ? `<button class="btn btn-ghost btn-sm" data-rt="${s.id}">Retry</button>` : ""}</div></td></tr>`).join("")}</tbody></table></div>`;
+        <td><div class="acts">${s.status === "kyc_pending" ? `<button class="btn btn-primary btn-sm" data-ap="${s.id}">Approve</button>` : ""}${s.status === "provisioning_failed" ? `<button class="btn btn-ghost btn-sm" data-rt="${s.id}">Retry</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="7" class="empty">No signups waiting.</td></tr>`}</tbody></table></div>`;
     main().querySelectorAll("[data-ap]").forEach(b => b.onclick = () => act(() => POST(`/admin/v1/signups/${b.dataset.ap}/approve`), "Approved; provisioning started").then(route));
     main().querySelectorAll("[data-rt]").forEach(b => b.onclick = () => act(() => POST(`/admin/v1/signups/${b.dataset.rt}/retry`), "Provisioning restarted").then(route));
+    main().querySelector("#capedit").onclick = () => modal("Signup protection", [
+      { name: "provider", label: "Check", type: "select", value: cc.provider, options: Object.entries(CAP) },
+      { name: "pow_bits", label: "Built-in difficulty (bits)", type: "number", value: cc.pow_bits || 18, hint: "18 takes about half a second on a phone. Each extra bit doubles the time." },
+      { name: "site_key", label: "Site key (Turnstile, hCaptcha, reCAPTCHA)", value: cc.site_key || "" },
+      { name: "secret", label: "Secret key", type: "password", value: "", hint: cap.secret_set ? "Leave empty to keep the saved secret." : "From the provider's dashboard. Stored encrypted; never shown again." },
+      { name: "min_score", label: "Minimum score (reCAPTCHA v3 only, 0 to 1)", type: "number", value: cc.min_score || 0 }],
+      v => {
+        const b = { provider: v.provider, site_key: v.site_key, pow_bits: +v.pow_bits || 18, min_score: +v.min_score || 0 };
+        if (v.secret) b.secret = v.secret;
+        return PUT("/admin/v1/signup/captcha", b).then(() => { toast("Saved"); route(); });
+      }, { intro: "The built-in check needs no account. Cloudflare Turnstile, hCaptcha and Google reCAPTCHA need a site key and a secret key from their dashboard, with your website's domain added there." });
+  };
+
+  pages["admin-push"] = async () => {
+    const p = await GET("/admin/v1/push/config"), c = p.config;
+    const [log] = await Promise.all([GET("/admin/v1/push/log")]);
+    const st = (ready, err) => ready ? pill("ready", { ready: "ok" }) : err ? `${pill("error", { error: "bad" })} <span class="small" style="color:var(--bad)">${esc(err)}</span>` : pill("not set up", { "not set up": "warn" });
+    main().innerHTML = `<div class="bar"><div><h1>Mobile push</h1><p class="lead" style="margin:0">Wakes the raceTalk app for an incoming call when it is closed, so the phone rings like a normal call (Android and iPhone).</p></div>
+      <div class="acts"><button class="btn btn-ghost" id="ptest">Send test</button><button class="btn btn-primary" id="pedit">Settings</button></div></div>
+      <div class="kpis">
+        <div class="kpi"><div class="l">Android apps with push</div><div class="v">${p.devices.android}</div></div>
+        <div class="kpi"><div class="l">iPhone apps with push</div><div class="v">${p.devices.ios}</div></div>
+        <div class="kpi"><div class="l">Wake-ups, last 24 h</div><div class="v">${p.last_24h.sent}</div><div class="s">${p.last_24h.failed} failed</div></div>
+        <div class="kpi"><div class="l">Ring wait</div><div class="v">${c.wait_seconds} s</div><div class="s">time the call waits for the app</div></div></div>
+      <div class="card"><h2>Services</h2><table class="t">
+        <tr><td style="width:240px">Android: Firebase Cloud Messaging</td><td>${st(p.fcm_ready, p.errors.fcm)}${c.fcm_project_id ? ` <span class="small muted">project ${esc(c.fcm_project_id)}</span>` : ""}</td></tr>
+        <tr><td>iPhone: Apple PushKit (VoIP)</td><td>${st(p.apns_ready, p.errors.apns)}${c.apns_bundle_id ? ` <span class="small muted">${esc(c.apns_bundle_id)} · ${c.apns_production ? "production" : "sandbox"}</span>` : ""}</td></tr></table></div>
+      <div class="card"><h2>Recent wake-ups</h2>${log.items.length ? `<div class="tbl"><table class="t"><thead><tr><th>Time</th><th>Customer</th><th>Phone</th><th>Service</th><th>Result</th></tr></thead><tbody>
+        ${log.items.map(x => `<tr><td>${dt(x.at)}</td><td>${esc(x.tenant)}</td><td class="mono">${esc(x.user)}</td><td>${x.kind === "fcm" ? "Android" : "iPhone"}</td>
+          <td>${pill(x.status, { sent: "ok", answered: "ok", declined: "", failed: "bad" })}${x.error ? `<div class="small" style="color:var(--bad)">${esc(x.error)}</div>` : ""}</td></tr>`).join("")}</tbody></table></div>`
+        : `<div class="empty">No wake-ups yet. They appear here when a call rings an app that is closed.</div>`}</div>`;
+    main().querySelector("#pedit").onclick = () => modal("Mobile push settings", [
+      { name: "fcm_project_id", label: "Firebase project id", value: c.fcm_project_id || "", placeholder: "racetalk-app" },
+      { name: "fcm", label: "Firebase service account (JSON)", type: "textarea", rows: 4, value: "", hint: "Firebase console > Project settings > Service accounts > Generate new private key. Leave empty to keep the saved one." },
+      { name: "apns_team_id", label: "Apple Team ID", value: c.apns_team_id || "" },
+      { name: "apns_key_id", label: "APNs Key ID", value: c.apns_key_id || "" },
+      { name: "apns_bundle_id", label: "iOS bundle id", value: c.apns_bundle_id || "", placeholder: "com.example.racetalk" },
+      { name: "apns", label: "APNs auth key (.p8 file contents)", type: "textarea", rows: 4, value: "", hint: "Apple Developer > Keys > + (Apple Push Notifications service). Leave empty to keep the saved one." },
+      { name: "apns_production", type: "checkbox", value: c.apns_production, text: "Production (App Store and TestFlight builds). Off = development builds." },
+      { name: "wait_seconds", label: "Ring wait (seconds)", type: "number", value: c.wait_seconds || 8, hint: "How long a call waits for a closed app to start before it rings the other phones. 3 to 20." }],
+      v => {
+        const keys = {}; if (v.fcm) keys["push.fcm"] = v.fcm; if (v.apns) keys["push.apns"] = v.apns;
+        return PUT("/admin/v1/push/config", { config: { fcm_project_id: v.fcm_project_id, apns_team_id: v.apns_team_id, apns_key_id: v.apns_key_id,
+          apns_bundle_id: v.apns_bundle_id, apns_production: v.apns_production, wait_seconds: +v.wait_seconds || 8 }, keys }).then(() => { toast("Saved"); route(); });
+      }, { intro: "Keys are stored encrypted and never shown again. A push carries only the caller's number and the call id, never SIP passwords." });
+    main().querySelector("#ptest").onclick = () => modal("Send a test wake-up", [
+      { name: "tenant", label: "Customer account name", required: true, placeholder: "acme" },
+      { name: "extension", label: "Extension", required: true, placeholder: "101" }],
+      v => POST("/admin/v1/push/test", v).then(r => setTimeout(() => info("Test result", r.results.length ? `<table class="t">${r.results.map(x => `<tr><td>${x.kind === "fcm" ? "Android" : "iPhone"}</td><td>${pill(x.status, { sent: "ok", failed: "bad" })} ${esc(x.error)}</td></tr>`).join("")}</table>` : `<p>No app to wake: this extension has no app with push, or the app is open right now.</p>`), 50)), { ok: "Send" });
   };
 
   // ---------- Global Admin: platform pages
